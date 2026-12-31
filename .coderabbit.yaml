@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-language: "ko-KR"
+language: "en-US"
 early_access: false
 
 reviews:
@@ -17,20 +17,20 @@ reviews:
   path_instructions:
     - path: "**/*.{ts,tsx}"
       instructions: |
-        한국어로 명확하고 구체적으로 리뷰해 주세요. 아래 항목 위반 시 반드시 지적해 주세요:
-        1. 금액 float 연산 금지: 부동소수점 산술 대신 `shared/`의 통화 최소 단위 정수(minor unit) 연산과 나머지 결정론적 배분을 사용해야 합니다.
-        2. 프론트-백 공유 스키마 준수: 요청/응답 타입과 Zod 검증 스키마를 중복 정의하지 말고 `shared/`에서 가져와야 합니다.
-        3. 중복 제출 방지: 저장/정산/삭제 버튼에 로딩 상태(`disabled`)와 중복 실행 잠금(`useSubmitLock` 등)이 적용되어 있는지 확인하세요.
-        4. 보안 점검:
-           - IDOR 및 권한 검증 누락 (tripId/리소스 소속 여부 서버 검증 누락)
-           - 시크릿/Service Role 키 하드코딩 또는 `VITE_`/`NEXT_PUBLIC_` 환경변수 노출
-           - SQL 인젝션(raw 문자열 결합) 및 XSS(`dangerouslySetInnerHTML`) 사용
-           - CORS 와일드카드(`*`) 허용, 보안 헤더 누락, Rate Limit 및 요청 본문 크기 제한 누락
-           - 프로덕션 에러 응답의 스택 트레이스 노출
+        Review strictly and flag any violation of the following rules:
+        1. No floating-point math for money: Use integer minor-unit arithmetic and deterministic remainder distribution from `shared/` instead of floats.
+        2. Shared schema compliance: Do not duplicate request/response types or Zod validation schemas; import them from `shared/`.
+        3. Double-submit prevention: Verify that save, settlement, and delete actions use loading/disabled states and a submission lock (e.g., `useSubmitLock`).
+        4. Security checks:
+           - Missing IDOR/authorization verification (verifying tripId and resource ownership server-side)
+           - Hardcoded secrets/service role keys or exposure via `VITE_`/`NEXT_PUBLIC_` env vars
+           - SQL injection (raw string concatenation) and XSS (`dangerouslySetInnerHTML`)
+           - Wildcard CORS (`*`), missing security headers, missing rate limiting, or missing request body size limits
+           - Stack traces exposed in production error responses
     - path: "supabase/**"
       instructions: |
-        PostgreSQL/RLS/Edge Function 보안 관점에서 리뷰해 주세요:
-        - 모든 테이블에 RLS 활성화 및 `trip_id`/멤버십 기반 권한 검증 누락 여부
-        - 순차 정수 ID 대신 UUID v4 사용 여부
-        - 금액 컬럼 정수(bigint/integer) 및 양수 CHECK 제약 여부
-        - Edge Function의 명시적 CORS Allowlist, Rate Limit, 100KB 본문 제한, Zero-Trust Zod 재검증 유지 여부
+        Review from a PostgreSQL/RLS/Edge Function security perspective:
+        - Ensure RLS is enabled on all tables with proper `trip_id`/membership checks
+        - Ensure UUID v4 is used instead of sequential integer IDs
+        - Ensure monetary columns use integer types (`bigint`/`integer`) with positive `CHECK` constraints
+        - Ensure Edge Functions keep the explicit CORS allowlist, rate limit, 100KB payload limit, and Zero-Trust Zod re-validation
