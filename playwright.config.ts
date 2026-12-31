@@ -16,7 +16,7 @@ export default defineConfig({
     : {
         command: "npm run build && npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
         url: DEFAULT_LOCAL_URL,
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: process.env.E2E_REUSE_SERVER === "1",
         timeout: 120_000,
       },
   projects: [

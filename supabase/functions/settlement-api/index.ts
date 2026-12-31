@@ -29,6 +29,7 @@ type RawExpenseRow = {
   currency: ExpenseRecord["currency"];
   total_minor: number | string;
   payer_id: string;
+  created_at: string;
   settlement_expense_shares: Array<{ member_id: string; amount_minor: number | string }> | null;
 };
 
@@ -211,6 +212,7 @@ Deno.serve(async (req: Request, info: Deno.ServeHandlerInfo) => {
       }
 
       const allRows: RawExpenseRow[] = [];
+      let cursor: { createdAt: string; id: string } | null = null;
       let page = 0;
 
       while (true) {
@@ -219,17 +221,23 @@ Deno.serve(async (req: Request, info: Deno.ServeHandlerInfo) => {
           return jsonResponse(500, { error: "INTERNAL_ERROR" }, origin);
         }
 
-        const from = page * EXPENSE_PAGE_SIZE;
-        const to = from + EXPENSE_PAGE_SIZE - 1;
-        const { data: batch, error } = await supabase
+        let query = supabase
           .from("settlement_expenses")
           .select(
-            "id, trip_id, title, currency, total_minor, payer_id, settlement_expense_shares(member_id, amount_minor)"
+            "id, trip_id, title, currency, total_minor, payer_id, created_at, settlement_expense_shares(member_id, amount_minor)"
           )
           .eq("trip_id", tripIdParsed.data)
           .order("created_at", { ascending: true })
           .order("id", { ascending: true })
-          .range(from, to);
+          .limit(EXPENSE_PAGE_SIZE);
+
+        if (cursor) {
+          query = query.or(
+            `created_at.gt."${cursor.createdAt}",and(created_at.eq."${cursor.createdAt}",id.gt."${cursor.id}")`
+          );
+        }
+
+        const { data: batch, error } = await query;
 
         if (error) {
           console.error("[settlement-api] GET db error", error.code ?? "UNKNOWN");
@@ -242,6 +250,8 @@ Deno.serve(async (req: Request, info: Deno.ServeHandlerInfo) => {
         const pageRows = (batch ?? []) as RawExpenseRow[];
         allRows.push(...pageRows);
         if (pageRows.length < EXPENSE_PAGE_SIZE) break;
+        const lastRow = pageRows[pageRows.length - 1];
+        cursor = { createdAt: lastRow.created_at, id: lastRow.id };
         page += 1;
       }
 
@@ -305,7 +315,8 @@ Deno.serve(async (req: Request, info: Deno.ServeHandlerInfo) => {
         if (
           rpcError.message === "INVALID_TOTAL_MINOR" ||
           rpcError.message === "SHARE_SUM_MISMATCH" ||
-          rpcError.message === "INVALID_TRIP_MEMBER"
+          rpcError.message === "INVALID_TRIP_MEMBER" ||
+          rpcError.message === "AGGREGATE_LIMIT_EXCEEDED"
         ) {
           return jsonResponse(400, { error: "VALIDATION_FAILED" }, origin);
         }

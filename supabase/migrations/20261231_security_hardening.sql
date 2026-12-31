@@ -15,13 +15,13 @@ BEGIN
 END;
 $$;
 
--- 2. 정수 기반 정산 지출 테이블
+-- 2. 정수 기반 정산 지출 테이블 (JS Number.MAX_SAFE_INTEGER = 9007199254740991 상한)
 CREATE TABLE IF NOT EXISTS public.settlement_expenses (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   trip_id uuid NOT NULL REFERENCES public.trips(id) ON DELETE CASCADE,
   title text NOT NULL CHECK (char_length(trim(title)) BETWEEN 1 AND 120),
   currency text NOT NULL CHECK (currency IN ('KRW', 'JPY', 'USD', 'EUR')),
-  total_minor bigint NOT NULL CHECK (total_minor > 0),
+  total_minor bigint NOT NULL CHECK (total_minor > 0 AND total_minor <= 9007199254740991),
   payer_id uuid NOT NULL,
   created_by uuid NOT NULL DEFAULT auth.uid(),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS public.settlement_expense_shares (
   expense_id uuid NOT NULL,
   trip_id uuid NOT NULL,
   member_id uuid NOT NULL,
-  amount_minor bigint NOT NULL CHECK (amount_minor >= 0),
+  amount_minor bigint NOT NULL CHECK (amount_minor >= 0 AND amount_minor <= 9007199254740991),
   UNIQUE (expense_id, member_id),
   FOREIGN KEY (expense_id, trip_id)
     REFERENCES public.settlement_expenses(id, trip_id) ON DELETE CASCADE,
@@ -43,8 +43,8 @@ CREATE TABLE IF NOT EXISTS public.settlement_expense_shares (
     REFERENCES public.members(id, trip_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_settlement_expenses_trip_id
-  ON public.settlement_expenses (trip_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_settlement_expenses_trip_created_id
+  ON public.settlement_expenses (trip_id, created_at ASC, id ASC);
 
 CREATE INDEX IF NOT EXISTS idx_settlement_shares_expense_id
   ON public.settlement_expense_shares (expense_id);
@@ -107,7 +107,7 @@ DECLARE
   v_expense_id uuid;
   v_total_minor bigint;
   v_share_count integer;
-  v_share_sum bigint;
+  v_share_sum numeric;
 BEGIN
   IF TG_TABLE_NAME = 'settlement_expenses' THEN
     v_expense_ids := ARRAY[NEW.id];
@@ -125,17 +125,16 @@ BEGIN
     FROM public.settlement_expenses
     WHERE id = v_expense_id;
 
-    -- 부모 지출이 이미 삭제된 경우(CASCADE DELETE)는 정상 통과
     IF NOT FOUND THEN
       CONTINUE;
     END IF;
 
-    SELECT COUNT(*), COALESCE(SUM(amount_minor), 0)
+    SELECT COUNT(*), COALESCE(SUM(amount_minor::numeric), 0)
     INTO v_share_count, v_share_sum
     FROM public.settlement_expense_shares
     WHERE expense_id = v_expense_id;
 
-    IF v_share_count = 0 OR v_share_sum <> v_total_minor THEN
+    IF v_share_count = 0 OR v_share_sum <> v_total_minor::numeric THEN
       RAISE EXCEPTION 'SHARE_SUM_MISMATCH';
     END IF;
   END LOOP;
@@ -158,7 +157,7 @@ CREATE CONSTRAINT TRIGGER trg_verify_shares_sum
   FOR EACH ROW
   EXECUTE FUNCTION public.verify_settlement_expense_share_sum();
 
--- 7. 원자적 지출 + 분담 저장 RPC (직접 INSERT 없이 검증된 경로로만 기록)
+-- 7. 원자적 지출 + 분담 저장 RPC (직접 INSERT 없이 검증된 경로로만 기록 + 누적 상한 원자적 검증)
 CREATE OR REPLACE FUNCTION public.create_settlement_expense_atomic(
   p_trip_id uuid,
   p_title text,
@@ -173,14 +172,16 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
+  v_max_safe_minor CONSTANT numeric := 9007199254740991;
   v_expense_id uuid;
-  v_share_sum bigint;
+  v_share_sum numeric;
+  v_existing_total numeric;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.is_trip_member(p_trip_id) THEN
     RAISE EXCEPTION 'FORBIDDEN_TRIP_ACCESS';
   END IF;
 
-  IF p_total_minor IS NULL OR p_total_minor <= 0 THEN
+  IF p_total_minor IS NULL OR p_total_minor <= 0 OR p_total_minor::numeric > v_max_safe_minor THEN
     RAISE EXCEPTION 'INVALID_TOTAL_MINOR';
   END IF;
 
@@ -202,7 +203,9 @@ BEGIN
     SELECT 1
     FROM jsonb_array_elements(p_shares) AS item
     WHERE (item->>'amountMinor') IS NULL
-       OR (item->>'amountMinor')::bigint < 0
+       OR (item->>'amountMinor')::numeric < 0
+       OR (item->>'amountMinor')::numeric > v_max_safe_minor
+       OR (item->>'amountMinor')::numeric <> trunc((item->>'amountMinor')::numeric)
   ) THEN
     RAISE EXCEPTION 'SHARE_SUM_MISMATCH';
   END IF;
@@ -219,12 +222,28 @@ BEGIN
     RAISE EXCEPTION 'INVALID_TRIP_MEMBER';
   END IF;
 
-  SELECT COALESCE(SUM((item->>'amountMinor')::bigint), 0)
+  SELECT COALESCE(SUM((item->>'amountMinor')::numeric), 0)
   INTO v_share_sum
   FROM jsonb_array_elements(p_shares) AS item;
 
-  IF v_share_sum <> p_total_minor THEN
+  IF v_share_sum <> p_total_minor::numeric THEN
     RAISE EXCEPTION 'SHARE_SUM_MISMATCH';
+  END IF;
+
+  -- 동일 여행 동시 쓰기를 직렬화해 통화별 누적 안전정수 상한을 원자적으로 검증
+  PERFORM 1
+  FROM public.trips
+  WHERE id = p_trip_id
+  FOR UPDATE;
+
+  SELECT COALESCE(SUM(total_minor::numeric), 0)
+  INTO v_existing_total
+  FROM public.settlement_expenses
+  WHERE trip_id = p_trip_id
+    AND currency = p_currency;
+
+  IF v_existing_total + p_total_minor::numeric > v_max_safe_minor THEN
+    RAISE EXCEPTION 'AGGREGATE_LIMIT_EXCEEDED';
   END IF;
 
   INSERT INTO public.settlement_expenses (

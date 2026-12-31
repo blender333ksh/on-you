@@ -94,6 +94,12 @@ export const createExpenseInputSchema = z
     }
 
     if (data.splitType === "exact") {
+      if (
+        !Number.isSafeInteger(data.totalMinor) ||
+        data.splits.some((s) => !Number.isSafeInteger(s.amountMinor))
+      ) {
+        return;
+      }
       const sum = data.splits.reduce((acc, s) => acc + BigInt(s.amountMinor), 0n);
       if (sum !== BigInt(data.totalMinor)) {
         ctx.addIssue({
