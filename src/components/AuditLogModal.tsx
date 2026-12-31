@@ -42,7 +42,7 @@ export const AuditLogModal: React.FC<AuditLogModalProps> = ({
       .select('*')
       .eq('trip_id', trip.id)
       .order('created_at', { ascending: false })
-      .limit(50);
+      .limit(500);
 
     if (entityId) {
       query = query.eq('entity_id', entityId);

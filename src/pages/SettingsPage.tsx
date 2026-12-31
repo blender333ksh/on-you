@@ -172,7 +172,7 @@ export const SettingsPage: React.FC = () => {
             <History className="h-5 w-5 text-triple-500" />
             <div>
               <p className="text-sm font-extrabold text-slate-900">전체 수정 · 삭제 기록 보기</p>
-              <p className="text-xs text-slate-400">삭제된 일정·지출 포함 최근 50건</p>
+              <p className="text-xs text-slate-400">삭제된 일정·지출 포함 최근 500건</p>
             </div>
           </div>
         </button>
