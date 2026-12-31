@@ -162,8 +162,8 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       return;
     }
 
-    let finalAmountKrw = 0;
-    let finalSplits = equalPreview.splits;
+    let finalAmountKrw: number;
+    let finalSplits: typeof equalPreview.splits;
 
     if (splitMode === 'equal') {
       const payerIds = memberIds.filter((id) => payerCheckedMap[id]);

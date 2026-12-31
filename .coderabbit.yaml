@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+early_access: false
+
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+  path_instructions:
+    - path: "**/*.{ts,tsx}"
+      instructions: |
+        Review strictly and flag any violation of the following rules:
+        1. No floating-point math for money: Use integer minor-unit arithmetic and deterministic remainder distribution from `shared/` instead of floats.
+        2. Shared schema compliance: Do not duplicate request/response types or Zod validation schemas; import them from `shared/`.
+        3. Double-submit prevention: Verify that save, settlement, and delete actions use loading/disabled states and a submission lock (e.g., `useSubmitLock`).
+        4. Security checks:
+           - Missing IDOR/authorization verification (verifying tripId and resource ownership server-side)
+           - Hardcoded secrets/service role keys or exposure via `VITE_`/`NEXT_PUBLIC_` env vars
+           - SQL injection (raw string concatenation) and XSS (`dangerouslySetInnerHTML`)
+           - Wildcard CORS (`*`), missing security headers, missing rate limiting, or missing request body size limits
+           - Stack traces exposed in production error responses
+    - path: "supabase/**"
+      instructions: |
+        Review from a PostgreSQL/RLS/Edge Function security perspective:
+        - Ensure RLS is enabled on all tables with proper `trip_id`/membership checks
+        - Ensure UUID v4 is used instead of sequential integer IDs
+        - Ensure monetary columns use integer types (`bigint`/`integer`) with positive `CHECK` constraints
+        - Ensure Edge Functions keep the explicit CORS allowlist, rate limit, 100KB payload limit, and Zero-Trust Zod re-validation
