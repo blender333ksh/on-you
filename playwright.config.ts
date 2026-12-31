@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const DEFAULT_LOCAL_URL = "http://127.0.0.1:4173/on-you/";
+const DEFAULT_LOCAL_URL = "http://127.0.0.1:4173/triple/";
 const baseURL = process.env.E2E_BASE_URL || DEFAULT_LOCAL_URL;
 
 export default defineConfig({

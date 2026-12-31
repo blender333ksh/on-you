@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-const BASE_PATH = '/on-you/';
+const BASE_PATH = '/triple/';
 
 export default defineConfig({
   base: BASE_PATH,
@@ -14,7 +14,7 @@ export default defineConfig({
       scope: BASE_PATH,
       includeAssets: ['favicon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'],
       workbox: {
-        cacheId: 'on-you-pwa-cache',
+        cacheId: 'triple-pwa-cache',
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
         cleanupOutdatedCaches: true,
         navigateFallback: null

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { TEST_IDS } from "../../shared/testIds";
 
-test.describe("on-you 모바일(390px) E2E 스모크 테스트", () => {
+test.describe("triple 모바일(390px) E2E 스모크 테스트", () => {
   test("초기 로드, 모바일 폭(390px) 깨짐 없음, 콘솔/5xx 에러 없음", async ({ page }) => {
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];

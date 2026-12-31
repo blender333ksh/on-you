@@ -11,7 +11,7 @@ export const supabase = createClient(
   supabaseAnonKey || 'placeholder-anon-key',
   {
     auth: {
-      storageKey: 'on-you:supabase-auth',
+      storageKey: 'triple:supabase-auth',
       storage: authStorageAdapter,
       persistSession: true,
       autoRefreshToken: true,

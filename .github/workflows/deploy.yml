@@ -1,4 +1,4 @@
-name: Deploy on-you to GitHub Pages
+name: Deploy triple to GitHub Pages
 
 on:
   push:

@@ -1,4 +1,4 @@
-const NAMESPACE = 'on-you:';
+const NAMESPACE = 'triple:';
 const REMEMBER_ME_KEY = `${NAMESPACE}remember-me`;
 
 export function setRememberMePreference(remember: boolean): void {
