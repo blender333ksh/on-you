@@ -10,6 +10,9 @@ import {
 const MAX_BODY_BYTES = 100 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 60;
+const RATE_LIMIT_MAX_KEYS = 2_000;
+const EXPENSE_PAGE_SIZE = 1_000;
+const MAX_EXPENSE_PAGES = 50;
 
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
 
@@ -18,6 +21,16 @@ const DEFAULT_ALLOWED_ORIGINS = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
 ];
+
+type RawExpenseRow = {
+  id: string;
+  trip_id: string;
+  title: string;
+  currency: ExpenseRecord["currency"];
+  total_minor: number | string;
+  payer_id: string;
+  settlement_expense_shares: Array<{ member_id: string; amount_minor: number | string }> | null;
+};
 
 function getAllowedOrigins(): Set<string> {
   const raw = Deno.env.get("ALLOWED_ORIGINS");
@@ -45,7 +58,10 @@ function buildSecurityHeaders(origin: string | null): Headers {
   if (origin && getAllowedOrigins().has(origin)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-    headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    headers.set(
+      "Access-Control-Allow-Headers",
+      "authorization, x-client-info, apikey, content-type"
+    );
     headers.set("Access-Control-Max-Age", "600");
   }
 
@@ -65,10 +81,30 @@ function jsonResponse(
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+function getPlatformClientKey(req: Request, info: Deno.ServeHandlerInfo): string {
+  // Supabase Edge (Cloudflare/Kong) 플랫폼 헤더만 사용; 스푸핑 가능한 x-forwarded-for[0] 미사용
+  const cfIp = req.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return `cf:${cfIp}`;
+
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return `real:${realIp}`;
+
+  if (info.remoteAddr.transport === "tcp" && info.remoteAddr.hostname) {
+    return `peer:${info.remoteAddr.hostname}`;
+  }
+
+  return "peer:unknown";
+}
+
 function checkRateLimit(clientKey: string): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now();
-  const entry = rateLimitStore.get(clientKey);
+  if (rateLimitStore.size > RATE_LIMIT_MAX_KEYS) {
+    for (const [key, value] of rateLimitStore.entries()) {
+      if (now > value.resetAt) rateLimitStore.delete(key);
+    }
+  }
 
+  const entry = rateLimitStore.get(clientKey);
   if (!entry || now > entry.resetAt) {
     rateLimitStore.set(clientKey, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
     return { allowed: true, retryAfterSec: 0 };
@@ -119,7 +155,7 @@ async function readJsonBodyWithLimit(req: Request): Promise<unknown> {
   return text ? JSON.parse(text) : {};
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(async (req: Request, info: Deno.ServeHandlerInfo) => {
   const origin = req.headers.get("origin");
 
   if (origin && !getAllowedOrigins().has(origin)) {
@@ -130,11 +166,10 @@ Deno.serve(async (req: Request) => {
     return new Response(null, { status: 204, headers: buildSecurityHeaders(origin) });
   }
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  const rate = checkRateLimit(ip);
-  if (!rate.allowed) {
+  const ipRate = checkRateLimit(getPlatformClientKey(req, info));
+  if (!ipRate.allowed) {
     return jsonResponse(429, { error: "RATE_LIMIT_EXCEEDED" }, origin, {
-      "Retry-After": String(rate.retryAfterSec),
+      "Retry-After": String(ipRate.retryAfterSec),
     });
   }
 
@@ -160,6 +195,13 @@ Deno.serve(async (req: Request) => {
       return jsonResponse(401, { error: "INVALID_SESSION" }, origin);
     }
 
+    const userRate = checkRateLimit(`user:${userData.user.id}`);
+    if (!userRate.allowed) {
+      return jsonResponse(429, { error: "RATE_LIMIT_EXCEEDED" }, origin, {
+        "Retry-After": String(userRate.retryAfterSec),
+      });
+    }
+
     const url = new URL(req.url);
 
     if (req.method === "GET") {
@@ -168,29 +210,52 @@ Deno.serve(async (req: Request) => {
         return jsonResponse(400, { error: "INVALID_TRIP_ID" }, origin);
       }
 
-      const { data: rows, error } = await supabase
-        .from("settlement_expenses")
-        .select(
-          "id, trip_id, title, currency, total_minor, payer_id, settlement_expense_shares(member_id, amount_minor)"
-        )
-        .eq("trip_id", tripIdParsed.data)
-        .order("created_at", { ascending: true });
+      const allRows: RawExpenseRow[] = [];
+      let page = 0;
 
-      if (error) return jsonResponse(403, { error: "FETCH_DENIED" }, origin);
+      while (true) {
+        if (page >= MAX_EXPENSE_PAGES) {
+          console.error("[settlement-api] GET pagination limit exceeded");
+          return jsonResponse(500, { error: "INTERNAL_ERROR" }, origin);
+        }
 
-      const records: ExpenseRecord[] = (rows ?? []).map((row) => ({
+        const from = page * EXPENSE_PAGE_SIZE;
+        const to = from + EXPENSE_PAGE_SIZE - 1;
+        const { data: batch, error } = await supabase
+          .from("settlement_expenses")
+          .select(
+            "id, trip_id, title, currency, total_minor, payer_id, settlement_expense_shares(member_id, amount_minor)"
+          )
+          .eq("trip_id", tripIdParsed.data)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to);
+
+        if (error) {
+          console.error("[settlement-api] GET db error", error.code ?? "UNKNOWN");
+          if (error.code === "42501") {
+            return jsonResponse(403, { error: "FETCH_DENIED" }, origin);
+          }
+          return jsonResponse(500, { error: "INTERNAL_ERROR" }, origin);
+        }
+
+        const pageRows = (batch ?? []) as RawExpenseRow[];
+        allRows.push(...pageRows);
+        if (pageRows.length < EXPENSE_PAGE_SIZE) break;
+        page += 1;
+      }
+
+      const records: ExpenseRecord[] = allRows.map((row) => ({
         id: row.id,
         tripId: row.trip_id,
         title: row.title,
         currency: row.currency,
         totalMinor: Number(row.total_minor),
         payerId: row.payer_id,
-        shares: (row.settlement_expense_shares ?? []).map(
-          (s: { member_id: string; amount_minor: number }) => ({
-            memberId: s.member_id,
-            amountMinor: Number(s.amount_minor),
-          })
-        ),
+        shares: (row.settlement_expense_shares ?? []).map((s) => ({
+          memberId: s.member_id,
+          amountMinor: Number(s.amount_minor),
+        })),
       }));
 
       const byCurrency = new Map<string, ExpenseRecord[]>();
@@ -232,7 +297,21 @@ Deno.serve(async (req: Request) => {
         }
       );
 
-      if (rpcError) return jsonResponse(403, { error: "WRITE_REJECTED" }, origin);
+      if (rpcError) {
+        console.error("[settlement-api] POST db error", rpcError.code ?? "UNKNOWN");
+        if (rpcError.code === "42501" || rpcError.message === "FORBIDDEN_TRIP_ACCESS") {
+          return jsonResponse(403, { error: "WRITE_REJECTED" }, origin);
+        }
+        if (
+          rpcError.message === "INVALID_TOTAL_MINOR" ||
+          rpcError.message === "SHARE_SUM_MISMATCH" ||
+          rpcError.message === "INVALID_TRIP_MEMBER"
+        ) {
+          return jsonResponse(400, { error: "VALIDATION_FAILED" }, origin);
+        }
+        return jsonResponse(500, { error: "INTERNAL_ERROR" }, origin);
+      }
+
       return jsonResponse(201, { id: expenseId, shares }, origin);
     }
 
@@ -250,7 +329,15 @@ Deno.serve(async (req: Request) => {
         .eq("trip_id", tripIdParsed.data)
         .select("id");
 
-      if (delError || !deleted || deleted.length === 0) {
+      if (delError) {
+        console.error("[settlement-api] DELETE db error", delError.code ?? "UNKNOWN");
+        if (delError.code === "42501") {
+          return jsonResponse(403, { error: "DELETE_DENIED" }, origin);
+        }
+        return jsonResponse(500, { error: "INTERNAL_ERROR" }, origin);
+      }
+
+      if (!deleted || deleted.length === 0) {
         return jsonResponse(404, { error: "NOT_FOUND_OR_FORBIDDEN" }, origin);
       }
 
@@ -265,7 +352,7 @@ Deno.serve(async (req: Request) => {
     if (err instanceof SyntaxError) {
       return jsonResponse(400, { error: "INVALID_JSON" }, origin);
     }
-    console.error("[settlement-api] internal error");
+    console.error("[settlement-api] internal error", err instanceof Error ? err.name : "UnknownError");
     return jsonResponse(500, { error: "INTERNAL_ERROR" }, origin);
   }
 });

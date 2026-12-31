@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SUPPORTED_CURRENCIES } from "./currency";
+import { SUPPORTED_CURRENCIES } from "./currency.ts";
 
 export const uuidV4Schema = z
   .string()
@@ -94,8 +94,8 @@ export const createExpenseInputSchema = z
     }
 
     if (data.splitType === "exact") {
-      const sum = data.splits.reduce((acc, s) => acc + s.amountMinor, 0);
-      if (sum !== data.totalMinor) {
+      const sum = data.splits.reduce((acc, s) => acc + BigInt(s.amountMinor), 0n);
+      if (sum !== BigInt(data.totalMinor)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["splits"],

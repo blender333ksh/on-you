@@ -16,6 +16,9 @@ test.describe("on-you 모바일(390px) E2E 스모크 테스트", () => {
     });
 
     await page.goto("./", { waitUntil: "networkidle" });
+    await expect(
+      page.locator("h1, h2, [role='heading'], button, input").first()
+    ).toBeVisible();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth

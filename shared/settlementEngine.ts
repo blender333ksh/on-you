@@ -1,9 +1,9 @@
-import type { CurrencyCode } from "./currency";
+import type { CurrencyCode } from "./currency.ts";
 import {
   createExpenseInputSchema,
   type CreateExpenseInput,
   type ExpenseRecord,
-} from "./settlementSchema";
+} from "./settlementSchema.ts";
 
 export interface MemberShare {
   memberId: string;
@@ -52,6 +52,18 @@ export class SettlementInvariantError extends Error {
   }
 }
 
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE_BIGINT = BigInt(Number.MIN_SAFE_INTEGER);
+
+function toSafeInteger(value: bigint, label: string): number {
+  if (value > MAX_SAFE_BIGINT || value < MIN_SAFE_BIGINT) {
+    throw new SettlementValidationError(
+      `${label}(${value})가 허용 가능한 안전 정수 범위를 초과했습니다.`
+    );
+  }
+  return Number(value);
+}
+
 export function calculateExpenseShares(
   rawInput: CreateExpenseInput
 ): MemberShare[] {
@@ -80,20 +92,21 @@ export function calculateExpenseShares(
     }));
   } else {
     const totalBig = BigInt(input.totalMinor);
-    const baseAmounts = input.splits.map((s) =>
-      Number((totalBig * BigInt(s.percent)) / 100n)
-    );
-    const floorSum = baseAmounts.reduce((acc, v) => acc + v, 0);
-    const remainder = input.totalMinor - floorSum;
+    const baseAmounts = input.splits.map((s) => (totalBig * BigInt(s.percent)) / 100n);
+    const floorSum = baseAmounts.reduce((acc, v) => acc + v, 0n);
+    const remainder = totalBig - floorSum;
 
     shares = input.splits.map((s, index) => ({
       memberId: s.memberId,
-      amountMinor: baseAmounts[index] + (index < remainder ? 1 : 0),
+      amountMinor: toSafeInteger(
+        baseAmounts[index] + (BigInt(index) < remainder ? 1n : 0n),
+        "비율 배분 금액"
+      ),
     }));
   }
 
-  const distributedSum = shares.reduce((acc, s) => acc + s.amountMinor, 0);
-  if (distributedSum !== input.totalMinor) {
+  const distributedSum = shares.reduce((acc, s) => acc + BigInt(s.amountMinor), 0n);
+  if (distributedSum !== BigInt(input.totalMinor)) {
     throw new SettlementInvariantError(
       `배분 합계(${distributedSum})가 영수증 총액(${input.totalMinor})과 일치하지 않습니다.`
     );
@@ -116,10 +129,10 @@ export function calculateSettlement(
   }
 
   const baseCurrency = expectedCurrency ?? expenses[0].currency;
-  const paidMap = new Map<string, number>();
-  const owedMap = new Map<string, number>();
+  const paidMap = new Map<string, bigint>();
+  const owedMap = new Map<string, bigint>();
   const memberSet = new Set<string>();
-  let totalSpentMinor = 0;
+  let totalSpentBig = 0n;
 
   for (const exp of expenses) {
     if (exp.currency !== baseCurrency) {
@@ -131,37 +144,53 @@ export function calculateSettlement(
       throw new SettlementValidationError("영수증 금액은 양의 정수여야 합니다.");
     }
 
-    const shareSum = exp.shares.reduce((acc, s) => acc + s.amountMinor, 0);
-    if (shareSum !== exp.totalMinor) {
-      throw new SettlementInvariantError(
-        `영수증(${exp.id}) 배분 합계(${shareSum})가 총액(${exp.totalMinor})과 다릅니다.`
-      );
-    }
-
-    totalSpentMinor += exp.totalMinor;
-    memberSet.add(exp.payerId);
-    paidMap.set(exp.payerId, (paidMap.get(exp.payerId) ?? 0) + exp.totalMinor);
-
+    let shareSumBig = 0n;
     for (const share of exp.shares) {
       if (!Number.isSafeInteger(share.amountMinor) || share.amountMinor < 0) {
         throw new SettlementValidationError("배분 금액은 0 이상의 정수여야 합니다.");
       }
+      shareSumBig += BigInt(share.amountMinor);
+    }
+
+    const totalBig = BigInt(exp.totalMinor);
+    if (shareSumBig !== totalBig) {
+      throw new SettlementInvariantError(
+        `영수증(${exp.id}) 배분 합계(${shareSumBig})가 총액(${exp.totalMinor})과 다릅니다.`
+      );
+    }
+
+    totalSpentBig += totalBig;
+    memberSet.add(exp.payerId);
+    paidMap.set(exp.payerId, (paidMap.get(exp.payerId) ?? 0n) + totalBig);
+
+    for (const share of exp.shares) {
       memberSet.add(share.memberId);
-      owedMap.set(share.memberId, (owedMap.get(share.memberId) ?? 0) + share.amountMinor);
+      owedMap.set(
+        share.memberId,
+        (owedMap.get(share.memberId) ?? 0n) + BigInt(share.amountMinor)
+      );
     }
   }
 
+  const totalSpentMinor = toSafeInteger(totalSpentBig, "총 지출 합계");
+
   const sortedMemberIds = [...memberSet].sort();
+  let netSumBig = 0n;
   const balances: MemberBalance[] = sortedMemberIds.map((memberId) => {
-    const paidMinor = paidMap.get(memberId) ?? 0;
-    const owedMinor = owedMap.get(memberId) ?? 0;
-    return { memberId, paidMinor, owedMinor, netBalanceMinor: paidMinor - owedMinor };
+    const paidBig = paidMap.get(memberId) ?? 0n;
+    const owedBig = owedMap.get(memberId) ?? 0n;
+    const netBig = paidBig - owedBig;
+    netSumBig += netBig;
+
+    const paidMinor = toSafeInteger(paidBig, `결제 합계(${memberId})`);
+    const owedMinor = toSafeInteger(owedBig, `분담 합계(${memberId})`);
+    const netBalanceMinor = toSafeInteger(netBig, `순잔액(${memberId})`);
+    return { memberId, paidMinor, owedMinor, netBalanceMinor };
   });
 
-  const netSum = balances.reduce((acc, b) => acc + b.netBalanceMinor, 0);
-  if (netSum !== 0) {
+  if (netSumBig !== 0n) {
     throw new SettlementInvariantError(
-      `전체 참여자 순잔액 총합이 0이 아닙니다 (현재: ${netSum}).`
+      `전체 참여자 순잔액 총합이 0이 아닙니다 (현재: ${netSumBig}).`
     );
   }
 
