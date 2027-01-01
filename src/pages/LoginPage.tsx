@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, User, KeyRound, FlaskConical, Check } from 'lucide-react';
+import { Lock, User, KeyRound, Check } from 'lucide-react';
 import { useTrip } from '../context/TripContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { getLastTripCode } from '../lib/storage';
@@ -43,9 +43,9 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-[#F7F8FA] px-5 py-10">
-      <div className="w-full max-w-[400px] rounded-3xl border border-slate-100 bg-white p-7 shadow-sm">
-        <div className="mb-7 text-center">
+    <div className="flex min-h-dvh items-center justify-center bg-[#F7F8FA] px-5 py-5">
+      <div className="w-full max-w-[400px] rounded-3xl border border-slate-100 bg-white px-6 pt-4 pb-6 shadow-sm">
+        <div className="mb-5 text-center">
           <img
             src={`${import.meta.env.BASE_URL}pwa-192x192.png`}
             alt="잘먹었다 앱 로고"
@@ -165,28 +165,18 @@ export const LoginPage: React.FC = () => {
           </button>
         </form>
 
-        <div className="mt-4 border-t border-slate-100 pt-4">
+        <div className="mt-3.5 border-t border-slate-100 pt-3.5">
           <button
             type="button"
             disabled={submitting}
             onClick={() => {
               if (!submitting) enterTestMode();
             }}
-            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-amber-200 bg-amber-50 py-3 text-xs font-extrabold text-amber-700 hover:bg-amber-100 disabled:opacity-50"
+            className="w-full rounded-2xl border border-amber-200 bg-amber-50 py-3 text-sm font-bold text-amber-700 hover:bg-amber-100 disabled:opacity-50"
           >
-            <FlaskConical className="h-4 w-4" />
-            <span>테스트 모드로 체험하기 (엄준식)</span>
+            테스트 모드로 체험하기
           </button>
-          <p className="mt-1.5 text-center text-[11px] text-slate-400">
-            브라우저 세션 안에서만 동작하며 실제 DB에 영향을 주지 않습니다.
-          </p>
         </div>
-
-        <p className="mt-5 text-center text-[11px] leading-relaxed text-slate-400">
-          아이폰은 사파리에서 먼저 <strong>홈 화면에 추가</strong>한 뒤
-          <br />
-          바탕화면 아이콘으로 열어 로그인하면 계속 유지됩니다.
-        </p>
       </div>
     </div>
   );
