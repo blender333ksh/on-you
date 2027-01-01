@@ -250,11 +250,14 @@ export const SettingsPage: React.FC = () => {
         <div className="rounded-2xl border border-slate-100 bg-white p-4">
           <div className="mb-1.5 flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
             <Smartphone className="h-4 w-4 text-triple-500" />
-            <span>홈 화면에 추가하는 법</span>
+            <span>앱으로 설치하는 법</span>
           </div>
-          <ul className="space-y-1 text-xs leading-relaxed text-slate-500">
+          <ul className="space-y-1.5 text-xs leading-relaxed text-slate-500">
             <li>• 아이폰(Safari): 하단 공유 버튼(□↑) → <strong>홈 화면에 추가</strong></li>
-            <li>• 갤럭시(Chrome): 우측 상단 메뉴(⋮) → <strong>홈 화면에 추가</strong></li>
+            <li>
+              • 갤럭시(Chrome): 우측 상단 메뉴(⋮) → <strong>설치 및 바로가기 만들기</strong> → <strong>설치</strong>{' '}
+              <span className="text-slate-400">(바로가기 만들기 아님)</span>
+            </li>
           </ul>
         </div>
 

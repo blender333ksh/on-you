@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MapPin, Lock, User, KeyRound, FlaskConical, Check } from 'lucide-react';
+import { Lock, User, KeyRound, FlaskConical, Check } from 'lucide-react';
 import { useTrip } from '../context/TripContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { getLastTripCode } from '../lib/storage';
@@ -46,9 +46,11 @@ export const LoginPage: React.FC = () => {
     <div className="flex min-h-dvh items-center justify-center bg-[#F7F8FA] px-5 py-10">
       <div className="w-full max-w-[400px] rounded-3xl border border-slate-100 bg-white p-7 shadow-sm">
         <div className="mb-7 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-triple-500 text-white shadow-md shadow-triple-500/20">
-            <MapPin className="h-7 w-7" />
-          </div>
+          <img
+            src={`${import.meta.env.BASE_URL}pwa-192x192.png`}
+            alt="잘먹었다 앱 로고"
+            className="mx-auto mb-3 h-16 w-16 rounded-2xl object-cover shadow-md shadow-slate-900/10"
+          />
           <h1 className="text-xl font-extrabold tracking-tight text-slate-900">여행 입장하기</h1>
           <p className="mt-1 text-xs text-slate-500">
             공유받은 여행 코드, 이름, 비밀번호를 입력해 주세요.

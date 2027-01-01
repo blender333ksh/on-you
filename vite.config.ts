@@ -37,8 +37,8 @@ export default defineConfig({
         scope: BASE_PATH,
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#F7F8FA',
-        theme_color: '#368FFF',
+        background_color: '#ffffff',
+        theme_color: '#ffffff',
         icons: [
           {
             src: `${BASE_PATH}pwa-192x192.png`,

@@ -87,7 +87,7 @@ export const SchedulePage: React.FC = () => {
   const useScrollTabs = tripDates.length >= 6;
 
   return (
-    <div className="pb-28">
+    <div className="pb-32">
       <header
         className={`sticky ${
           isTestMode ? 'top-10' : 'top-0'
@@ -310,7 +310,10 @@ export const SchedulePage: React.FC = () => {
         })}
       </main>
 
-      <div className="pointer-events-none fixed bottom-20 left-0 right-0 z-20 flex justify-center px-4 pb-safe">
+      <div
+        className="pointer-events-none fixed left-0 right-0 z-20 flex justify-center px-4"
+        style={{ bottom: 'calc(65px + env(safe-area-inset-bottom, 0px))' }}
+      >
         <button
           type="button"
           onClick={() => {
