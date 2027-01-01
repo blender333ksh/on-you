@@ -31,12 +31,21 @@ export const AuditLogModal: React.FC<AuditLogModalProps> = ({
   entityId,
   title = '수정 기록'
 }) => {
-  const { trip, members } = useTrip();
+  const { trip, isTestMode, testAuditLogs, members } = useTrip();
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!open || !trip) {
+      return;
+    }
+
+    if (isTestMode) {
+      const filtered = entityId
+        ? testAuditLogs.filter((item) => item.entity_id === entityId)
+        : testAuditLogs;
+      setLogs(filtered);
+      setLoading(false);
       return;
     }
 
@@ -64,7 +73,7 @@ export const AuditLogModal: React.FC<AuditLogModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, trip, entityId]);
+  }, [open, trip, entityId, isTestMode, testAuditLogs]);
 
   if (!open) {
     return null;

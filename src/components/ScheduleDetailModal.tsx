@@ -10,7 +10,6 @@ import {
   Plus,
   Clock
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useTrip } from '../context/TripContext';
 import {
   compressAndUploadPhoto,
@@ -38,13 +37,13 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
   onEditExpense,
   onOpenAudit
 }) => {
-  const { trip, expenses, refreshData } = useTrip();
+  const { trip, isTestMode, expenses, deleteSchedule, updateScheduleImages } = useTrip();
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    if (!schedule || schedule.image_paths.length === 0) {
+    if (!schedule || schedule.image_paths.length === 0 || isTestMode) {
       setSignedUrls({});
       return;
     }
@@ -59,7 +58,7 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [schedule]);
+  }, [schedule, isTestMode]);
 
   if (!schedule || !trip) {
     return null;
@@ -73,6 +72,12 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
     schedule.google_maps_url || buildFallbackGoogleMapsUrl(schedule.title, schedule.address);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isTestMode) {
+      window.alert('테스트 모드에서는 실제 스토리지 보호를 위해 사진 업로드를 지원하지 않습니다.');
+      e.target.value = '';
+      return;
+    }
+
     const files = e.target.files;
     if (!files || files.length === 0) {
       return;
@@ -87,13 +92,7 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
       }
 
       const nextPaths = [...schedule.image_paths, ...uploadedPaths];
-      const { error } = await supabase
-        .from('schedules')
-        .update({ image_paths: nextPaths })
-        .eq('id', schedule.id);
-
-      if (error) throw error;
-      await refreshData();
+      await updateScheduleImages(schedule, nextPaths);
     } catch (err) {
       window.alert(err instanceof Error ? err.message : '사진 업로드에 실패했습니다.');
     } finally {
@@ -107,29 +106,27 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
       return;
     }
     try {
-      await deletePhotoFromStorage(photoPath);
+      if (!isTestMode) {
+        await deletePhotoFromStorage(photoPath);
+      }
       const nextPaths = schedule.image_paths.filter((p) => p !== photoPath);
-      const { error } = await supabase
-        .from('schedules')
-        .update({ image_paths: nextPaths })
-        .eq('id', schedule.id);
-
-      if (error) throw error;
-      await refreshData();
+      await updateScheduleImages(schedule, nextPaths);
     } catch (err) {
       window.alert(err instanceof Error ? err.message : '사진 삭제에 실패했습니다.');
     }
   };
 
   const handleDeleteSchedule = async () => {
-    if (!window.confirm(`"${schedule.title}" 일정을 삭제할까요? 연결된 지출 내역은 가계부에 그대로 유지됩니다.`)) {
+    if (
+      !window.confirm(
+        `"${schedule.title}" 일정을 삭제할까요? 연결된 지출 내역은 가계부에 그대로 유지됩니다.`
+      )
+    ) {
       return;
     }
     setDeleting(true);
     try {
-      const { error } = await supabase.from('schedules').delete().eq('id', schedule.id);
-      if (error) throw error;
-      await refreshData();
+      await deleteSchedule(schedule);
       onClose();
     } catch (err) {
       window.alert(err instanceof Error ? err.message : '일정 삭제에 실패했습니다.');
@@ -223,18 +220,33 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
               <h3 className="text-sm font-bold text-slate-900">
                 사진 기록 ({schedule.image_paths.length})
               </h3>
-              <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-triple-50 px-3 py-1.5 text-xs font-bold text-triple-600 hover:bg-triple-100">
-                <Camera className="h-3.5 w-3.5" />
-                <span>{uploading ? '압축 업로드 중...' : '사진 추가'}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  disabled={uploading}
-                  onChange={handlePhotoUpload}
-                  className="hidden"
-                />
-              </label>
+              {isTestMode ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    window.alert(
+                      '테스트 모드에서는 실제 스토리지 보호를 위해 사진 업로드를 지원하지 않습니다.'
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-400"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  <span>사진 추가</span>
+                </button>
+              ) : (
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-triple-50 px-3 py-1.5 text-xs font-bold text-triple-600 hover:bg-triple-100">
+                  <Camera className="h-3.5 w-3.5" />
+                  <span>{uploading ? '압축 업로드 중...' : '사진 추가'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploading}
+                    onChange={handlePhotoUpload}
+                    className="hidden"
+                  />
+                </label>
+              )}
             </div>
 
             {schedule.image_paths.length > 0 ? (
@@ -281,7 +293,9 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
               </div>
             ) : (
               <p className="rounded-2xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-400">
-                사진을 올리면 자동으로 용량을 줄여 빠르게 저장됩니다.
+                {isTestMode
+                  ? '테스트 모드에서는 스토리지 보호를 위해 사진 업로드를 지원하지 않습니다.'
+                  : '사진을 올리면 자동으로 용량을 줄여 빠르게 저장됩니다.'}
               </p>
             )}
           </div>

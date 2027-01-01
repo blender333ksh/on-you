@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { X, Search, MapPin, Check } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useTrip } from '../context/TripContext';
 import {
   buildFallbackGoogleMapsUrl,
@@ -33,7 +32,7 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
   defaultDate,
   editingSchedule
 }) => {
-  const { trip, currentMember, refreshData } = useTrip();
+  const { trip, saveSchedule } = useTrip();
 
   const [category, setCategory] = useState<ScheduleCategory>('restaurant');
   const [travelDate, setTravelDate] = useState(defaultDate);
@@ -132,26 +131,8 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
     const finalMapsUrl = googleMapsUrl.trim() || buildFallbackGoogleMapsUrl(title.trim(), address.trim());
 
     try {
-      if (editingSchedule) {
-        const { error } = await supabase
-          .from('schedules')
-          .update({
-            category,
-            travel_date: travelDate,
-            start_time: startTime.trim() || null,
-            title: title.trim(),
-            address: address.trim(),
-            google_place_id: googlePlaceId,
-            google_maps_url: finalMapsUrl,
-            google_photo_name: googlePhotoName,
-            memo: memo.trim()
-          })
-          .eq('id', editingSchedule.id);
-
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('schedules').insert({
-          trip_id: trip.id,
+      await saveSchedule(
+        {
           category,
           travel_date: travelDate,
           start_time: startTime.trim() || null,
@@ -160,14 +141,10 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
           google_place_id: googlePlaceId,
           google_maps_url: finalMapsUrl,
           google_photo_name: googlePhotoName,
-          memo: memo.trim(),
-          created_by: currentMember?.id || null
-        });
-
-        if (error) throw error;
-      }
-
-      await refreshData();
+          memo: memo.trim()
+        },
+        editingSchedule
+      );
       onClose();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : '저장에 실패했습니다.');
@@ -221,7 +198,7 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
             </div>
           </div>
 
-          {/* 2. 구글 지도 장소 검색 (버튼 클릭 시에만 1회 호출 -> 할당량 방어) */}
+          {/* 2. 구글 지도 장소 검색 */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
             <label className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-600">
               <span>구글 지도에서 장소 검색</span>
@@ -277,7 +254,7 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
             )}
 
             {previewPhotoUrl && (
-              <div className="mt-3 flex items-center gap-3 rounded-xl bg-white p-2 border border-slate-200">
+              <div className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2">
                 <img
                   src={previewPhotoUrl}
                   alt={title}

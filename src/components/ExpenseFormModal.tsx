@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Calculator } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useTrip } from '../context/TripContext';
 import {
   buildCustomSplits,
@@ -28,7 +27,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   defaultTitle = '',
   editingExpense = null
 }) => {
-  const { trip, members, currentMember, refreshData } = useTrip();
+  const { trip, members, currentMember, saveExpense } = useTrip();
 
   const [title, setTitle] = useState('');
   const [amountInput, setAmountInput] = useState('');
@@ -216,31 +215,20 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     submittingRef.current = true;
     setSaving(true);
     try {
-      const payload = {
-        trip_id: trip.id,
-        schedule_id: editingExpense ? editingExpense.schedule_id : linkedScheduleId,
-        title: title.trim(),
-        amount: parsedAmount,
-        currency,
-        exchange_rate: parsedRate,
-        amount_krw: finalAmountKrw,
-        split_mode: splitMode,
-        splits: finalSplits,
-        memo: memo.trim()
-      };
-
-      if (editingExpense) {
-        const { error } = await supabase.from('expenses').update(payload).eq('id', editingExpense.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('expenses').insert({
-          ...payload,
-          created_by: currentMember?.id || null
-        });
-        if (error) throw error;
-      }
-
-      await refreshData();
+      await saveExpense(
+        {
+          schedule_id: editingExpense ? editingExpense.schedule_id : linkedScheduleId,
+          title: title.trim(),
+          amount: parsedAmount,
+          currency,
+          exchange_rate: parsedRate,
+          amount_krw: finalAmountKrw,
+          split_mode: splitMode,
+          splits: finalSplits,
+          memo: memo.trim()
+        },
+        editingExpense
+      );
       onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '지출 저장에 실패했습니다.');
@@ -344,7 +332,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
             </div>
           </div>
 
-          {/* 3. 결제 / 이용 매트릭스 (트리플 스타일 + 직접 입력 전환) */}
+          {/* 3. 결제 / 이용 매트릭스 */}
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-bold text-slate-700">결제 · 이용 멤버</span>

@@ -1,5 +1,6 @@
 const NAMESPACE = 'triple:';
 const REMEMBER_ME_KEY = `${NAMESPACE}remember-me`;
+const LAST_TRIP_CODE_KEY = `${NAMESPACE}last-trip-code`;
 
 export function setRememberMePreference(remember: boolean): void {
   try {
@@ -15,6 +16,25 @@ export function getRememberMePreference(): boolean {
     return saved !== '0';
   } catch {
     return true;
+  }
+}
+
+export function setLastTripCode(tripCode: string): void {
+  try {
+    const normalized = tripCode.trim().toUpperCase();
+    if (normalized) {
+      window.localStorage.setItem(LAST_TRIP_CODE_KEY, normalized);
+    }
+  } catch {
+    // 무시
+  }
+}
+
+export function getLastTripCode(): string {
+  try {
+    return window.localStorage.getItem(LAST_TRIP_CODE_KEY) || '';
+  } catch {
+    return '';
   }
 }
 

@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, History, Trash2, Link2 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useTrip } from '../context/TripContext';
 import { formatCurrency, formatDateTimeKo, formatKrw } from '../lib/format';
 import { ExpenseFormModal } from '../components/ExpenseFormModal';
@@ -8,7 +7,7 @@ import { AuditLogModal } from '../components/AuditLogModal';
 import type { CurrencyCode, Expense } from '../types/models';
 
 export const ExpenseListPage: React.FC = () => {
-  const { expenses, schedules, members, refreshData } = useTrip();
+  const { expenses, schedules, members, deleteExpense } = useTrip();
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
@@ -34,17 +33,16 @@ export const ExpenseListPage: React.FC = () => {
     if (!window.confirm(`"${expense.title}" 지출 내역을 삭제할까요?`)) {
       return;
     }
-    const { error } = await supabase.from('expenses').delete().eq('id', expense.id);
-    if (error) {
-      window.alert(error.message);
-      return;
+    try {
+      await deleteExpense(expense);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : '지출 삭제에 실패했습니다.');
     }
-    await refreshData();
   };
 
   return (
     <div className="pb-28">
-      <header className="bg-white px-5 pt-5 pb-4 border-b border-slate-100">
+      <header className="border-b border-slate-100 bg-white px-5 pt-5 pb-4">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-extrabold text-slate-900">가계부</h1>
           <button

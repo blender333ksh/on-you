@@ -1,12 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { History, LogOut, RefreshCw, Save, Smartphone } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useTrip } from '../context/TripContext';
 import { fetchLatestKrwRates } from '../lib/exchangeRate';
 import { AuditLogModal } from '../components/AuditLogModal';
 
 export const SettingsPage: React.FC = () => {
-  const { trip, currentMember, members, refreshData, signOut } = useTrip();
+  const {
+    trip,
+    isTestMode,
+    currentMember,
+    members,
+    updateTripRates,
+    updateMyBankInfo,
+    signOut
+  } = useTrip();
 
   const [twdRate, setTwdRate] = useState('44');
   const [usdRate, setUsdRate] = useState('1400');
@@ -75,19 +82,11 @@ export const SettingsPage: React.FC = () => {
 
     setSavingRates(true);
     try {
-      const { error } = await supabase
-        .from('trips')
-        .update({
-          default_rates: {
-            KRW: 1,
-            TWD: nextTwd,
-            USD: nextUsd
-          }
-        })
-        .eq('id', trip.id);
-
-      if (error) throw error;
-      await refreshData();
+      await updateTripRates({
+        KRW: 1,
+        TWD: nextTwd,
+        USD: nextUsd
+      });
       setRateFetchedAt(null);
       showToast('기본 환율이 저장되어 모든 외화 정산에 반영되었습니다.');
     } catch (err) {
@@ -101,13 +100,7 @@ export const SettingsPage: React.FC = () => {
     e.preventDefault();
     setSavingBank(true);
     try {
-      const { error } = await supabase
-        .from('members')
-        .update({ bank_info: bankInfo.trim() })
-        .eq('id', currentMember.id);
-
-      if (error) throw error;
-      await refreshData();
+      await updateMyBankInfo(bankInfo);
       showToast('정산용 계좌 정보가 저장되었습니다.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '계좌 저장에 실패했습니다.');
@@ -136,7 +129,9 @@ export const SettingsPage: React.FC = () => {
         <form onSubmit={handleSaveBank} className="rounded-2xl border border-slate-100 bg-white p-4 space-y-3">
           <h2 className="text-sm font-extrabold text-slate-900">내 정산용 계좌번호</h2>
           <p className="text-xs text-slate-500">
-            DB에만 안전하게 저장되며, 정산 탭에서 친구들이 원탭으로 복사할 수 있습니다.
+            {isTestMode
+              ? '테스트 모드에서는 현재 브라우저 세션에만 임시 저장됩니다.'
+              : 'DB에만 안전하게 저장되며, 정산 탭에서 친구들이 원탭으로 복사할 수 있습니다.'}
           </p>
           <input
             type="text"
@@ -260,14 +255,14 @@ export const SettingsPage: React.FC = () => {
           </ul>
         </div>
 
-        {/* 로그아웃 */}
+        {/* 로그아웃 / 테스트 모드 종료 */}
         <button
           type="button"
           onClick={() => void signOut()}
           className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-rose-100 bg-white py-3.5 text-sm font-bold text-rose-500 hover:bg-rose-50"
         >
           <LogOut className="h-4 w-4" />
-          <span>로그아웃</span>
+          <span>{isTestMode ? '테스트 모드 종료' : '로그아웃'}</span>
         </button>
       </main>
 
