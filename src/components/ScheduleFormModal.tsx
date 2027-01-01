@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { X, Search, MapPin, Check } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { X, Search, MapPin, Check, Plus } from 'lucide-react';
 import { useTrip } from '../context/TripContext';
+import { useSubmitLock } from '../hooks/useSubmitLock';
 import {
   buildFallbackGoogleMapsUrl,
   getGooglePlacePhotoUrl,
@@ -9,6 +9,7 @@ import {
   searchGooglePlaces
 } from '../lib/googlePlaces';
 import { CATEGORY_META, formatShortDate, getDateList } from '../lib/format';
+import { CategoryIcon } from './CategoryIcon';
 import type { PlaceSearchResult, Schedule, ScheduleCategory } from '../types/models';
 
 interface ScheduleFormModalProps {
@@ -24,6 +25,7 @@ const CATEGORIES: ScheduleCategory[] = [
   'sightseeing',
   'hotel',
   'transport',
+  'flight',
   'etc'
 ];
 
@@ -33,11 +35,13 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
   defaultDate,
   editingSchedule
 }) => {
-  const { trip, currentMember, refreshData } = useTrip();
+  const { trip, saveSchedule } = useTrip();
 
   const [category, setCategory] = useState<ScheduleCategory>('restaurant');
   const [travelDate, setTravelDate] = useState(defaultDate);
   const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const [showEndTime, setShowEndTime] = useState(false);
   const [title, setTitle] = useState('');
   const [address, setAddress] = useState('');
   const [googlePlaceId, setGooglePlaceId] = useState<string | null>(null);
@@ -50,7 +54,7 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<PlaceSearchResult[]>([]);
 
-  const [saving, setSaving] = useState(false);
+  const { isSubmitting: saving, runLocked: runSaveLocked } = useSubmitLock();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,6 +64,8 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
       setCategory(editingSchedule.category);
       setTravelDate(editingSchedule.travel_date);
       setStartTime(editingSchedule.start_time || '');
+      setEndTime(editingSchedule.end_time || '');
+      setShowEndTime(Boolean(editingSchedule.end_time));
       setTitle(editingSchedule.title);
       setAddress(editingSchedule.address || '');
       setGooglePlaceId(editingSchedule.google_place_id);
@@ -70,6 +76,8 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
       setCategory('restaurant');
       setTravelDate(defaultDate || trip?.start_date || '');
       setStartTime('');
+      setEndTime('');
+      setShowEndTime(false);
       setTitle('');
       setAddress('');
       setGooglePlaceId(null);
@@ -126,54 +134,33 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
       return;
     }
 
-    setSaving(true);
-    setSubmitError(null);
+    await runSaveLocked(async () => {
+      setSubmitError(null);
 
-    const finalMapsUrl = googleMapsUrl.trim() || buildFallbackGoogleMapsUrl(title.trim(), address.trim());
+      const finalMapsUrl =
+        googleMapsUrl.trim() || buildFallbackGoogleMapsUrl(title.trim(), address.trim());
 
-    try {
-      if (editingSchedule) {
-        const { error } = await supabase
-          .from('schedules')
-          .update({
+      try {
+        await saveSchedule(
+          {
             category,
             travel_date: travelDate,
             start_time: startTime.trim() || null,
+            end_time: showEndTime ? endTime.trim() || null : null,
             title: title.trim(),
             address: address.trim(),
             google_place_id: googlePlaceId,
             google_maps_url: finalMapsUrl,
             google_photo_name: googlePhotoName,
             memo: memo.trim()
-          })
-          .eq('id', editingSchedule.id);
-
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('schedules').insert({
-          trip_id: trip.id,
-          category,
-          travel_date: travelDate,
-          start_time: startTime.trim() || null,
-          title: title.trim(),
-          address: address.trim(),
-          google_place_id: googlePlaceId,
-          google_maps_url: finalMapsUrl,
-          google_photo_name: googlePhotoName,
-          memo: memo.trim(),
-          created_by: currentMember?.id || null
-        });
-
-        if (error) throw error;
+          },
+          editingSchedule
+        );
+        onClose();
+      } catch (err) {
+        setSubmitError(err instanceof Error ? err.message : '저장에 실패했습니다.');
       }
-
-      await refreshData();
-      onClose();
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : '저장에 실패했습니다.');
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   const previewPhotoUrl = getGooglePlacePhotoUrl(googlePhotoName);
@@ -195,10 +182,9 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="flex-1 space-y-4 overflow-y-auto px-5 py-4 pb-safe">
-          {/* 1. 카테고리 선택 */}
           <div>
             <label className="mb-2 block text-xs font-bold text-slate-500">카테고리</label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-1.5">
               {CATEGORIES.map((cat) => {
                 const meta = CATEGORY_META[cat];
                 const active = category === cat;
@@ -207,13 +193,13 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
                     key={cat}
                     type="button"
                     onClick={() => setCategory(cat)}
-                    className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition ${
+                    className={`flex items-center justify-center gap-1 rounded-xl border py-2.5 text-xs font-bold transition ${
                       active
                         ? 'border-triple-500 bg-triple-50 text-triple-600'
                         : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    <span>{meta.emoji}</span>
+                    <CategoryIcon category={cat} className="h-3.5 w-3.5" />
                     <span>{meta.label}</span>
                   </button>
                 );
@@ -221,7 +207,6 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
             </div>
           </div>
 
-          {/* 2. 구글 지도 장소 검색 (버튼 클릭 시에만 1회 호출 -> 할당량 방어) */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
             <label className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-600">
               <span>구글 지도에서 장소 검색</span>
@@ -277,7 +262,7 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
             )}
 
             {previewPhotoUrl && (
-              <div className="mt-3 flex items-center gap-3 rounded-xl bg-white p-2 border border-slate-200">
+              <div className="mt-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2">
                 <img
                   src={previewPhotoUrl}
                   alt={title}
@@ -295,8 +280,7 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
             )}
           </div>
 
-          {/* 3. 날짜 및 시간 */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2.5">
             <div>
               <label className="mb-1.5 block text-xs font-bold text-slate-500">날짜</label>
               <select
@@ -311,18 +295,64 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
                 ))}
               </select>
             </div>
+
             <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-500">시간 (선택)</label>
-              <input
-                type="time"
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-triple-500"
-              />
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="text-xs font-bold text-slate-500">
+                  {showEndTime ? '시간 구간 (선택)' : '시작 시간 (선택)'}
+                </label>
+                {!showEndTime ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowEndTime(true)}
+                    className="inline-flex items-center gap-0.5 rounded-lg bg-triple-50 px-2 py-0.5 text-[11px] font-bold text-triple-600 hover:bg-triple-100"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>끝 시간 추가</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowEndTime(false);
+                      setEndTime('');
+                    }}
+                    className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-500 hover:bg-slate-200"
+                  >
+                    끝 시간 제거
+                  </button>
+                )}
+              </div>
+
+              {showEndTime ? (
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                  <input
+                    type="time"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    aria-label="시작 시간"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-triple-500"
+                  />
+                  <span className="text-sm font-bold text-slate-400">~</span>
+                  <input
+                    type="time"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    aria-label="끝 시간"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-triple-500"
+                  />
+                </div>
+              ) : (
+                <input
+                  type="time"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-triple-500"
+                />
+              )}
             </div>
           </div>
 
-          {/* 4. 장소명 / 주소 / 메모 */}
           <div>
             <label className="mb-1.5 block text-xs font-bold text-slate-500">장소 / 일정 이름 *</label>
             <input

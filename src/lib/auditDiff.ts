@@ -1,10 +1,28 @@
 import type { AuditLog, CurrencyCode, ExpenseSplitsMap, Member, ScheduleCategory } from '../types/models';
-import { CATEGORY_META, formatCurrency, formatKrw } from './format';
+import { CATEGORY_META, formatCurrency, formatKrw, formatTimeRange } from './format';
 
 export function buildAuditSummaryLines(log: AuditLog, members: Member[]): string[] {
   const memberMap = new Map(members.map((m) => [m.id, m.name]));
   const before = log.before_data;
   const after = log.after_data;
+
+  if (log.entity_type === 'trip') {
+    const oldRates = (before?.default_rates as Record<string, number> | undefined) || {};
+    const newRates = (after?.default_rates as Record<string, number> | undefined) || {};
+    const rateLines: string[] = [];
+
+    for (const code of ['TWD', 'USD'] as const) {
+      const prevRate = Number(oldRates[code]);
+      const nextRate = Number(newRates[code]);
+      if (Number.isFinite(prevRate) && Number.isFinite(nextRate) && prevRate !== nextRate) {
+        rateLines.push(
+          `기본 환율 (1 ${code}): ${prevRate.toLocaleString('ko-KR', { maximumFractionDigits: 6 })}원 → ${nextRate.toLocaleString('ko-KR', { maximumFractionDigits: 6 })}원`
+        );
+      }
+    }
+
+    return rateLines.length > 0 ? rateLines : ['여행 기본 환율이 변경되었습니다.'];
+  }
 
   if (log.action === 'INSERT' && after) {
     const title = String(after.title || '항목');
@@ -36,15 +54,25 @@ export function buildAuditSummaryLines(log: AuditLog, members: Member[]): string
       lines.push(`장소명: "${String(before.title)}" → "${String(after.title)}"`);
     }
     if (before.category !== after.category) {
-      const oldLabel = CATEGORY_META[(before.category as ScheduleCategory) || 'etc']?.label || String(before.category);
-      const newLabel = CATEGORY_META[(after.category as ScheduleCategory) || 'etc']?.label || String(after.category);
+      const oldLabel =
+        CATEGORY_META[(before.category as ScheduleCategory) || 'etc']?.label || String(before.category);
+      const newLabel =
+        CATEGORY_META[(after.category as ScheduleCategory) || 'etc']?.label || String(after.category);
       lines.push(`카테고리: ${oldLabel} → ${newLabel}`);
     }
     if (before.travel_date !== after.travel_date) {
       lines.push(`날짜: ${String(before.travel_date)} → ${String(after.travel_date)}`);
     }
-    if ((before.start_time || '') !== (after.start_time || '')) {
-      lines.push(`시간: ${String(before.start_time || '미지정')} → ${String(after.start_time || '미지정')}`);
+    const oldTime = formatTimeRange(
+      typeof before.start_time === 'string' ? before.start_time : null,
+      typeof before.end_time === 'string' ? before.end_time : null
+    );
+    const newTime = formatTimeRange(
+      typeof after.start_time === 'string' ? after.start_time : null,
+      typeof after.end_time === 'string' ? after.end_time : null
+    );
+    if (oldTime !== newTime) {
+      lines.push(`시간: ${oldTime || '미지정'} → ${newTime || '미지정'}`);
     }
     if ((before.memo || '') !== (after.memo || '')) {
       lines.push('메모 내용이 수정되었습니다.');
@@ -66,7 +94,7 @@ export function buildAuditSummaryLines(log: AuditLog, members: Member[]): string
       lines.push(`금액: ${oldText} → ${newText}`);
     }
     if (Number(before.exchange_rate) !== Number(after.exchange_rate)) {
-      lines.push(`환율: ${Number(before.exchange_rate)} → ${Number(after.exchange_rate)}`);
+      lines.push(`저장 시점 환율: ${Number(before.exchange_rate)} → ${Number(after.exchange_rate)}`);
     }
     if (before.split_mode !== after.split_mode) {
       lines.push(

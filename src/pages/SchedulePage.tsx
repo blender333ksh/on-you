@@ -1,9 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, ExternalLink, Image as ImageIcon, Wallet } from 'lucide-react';
+import { Plus, ExternalLink, Image as ImageIcon } from 'lucide-react';
 import { useTrip } from '../context/TripContext';
-import { CATEGORY_META, formatKrw, formatShortDate, getDateList } from '../lib/format';
+import {
+  CATEGORY_META,
+  formatCompactDate,
+  formatKrw,
+  formatShortDate,
+  formatTimeRange,
+  getDateList
+} from '../lib/format';
 import { buildFallbackGoogleMapsUrl, getGooglePlacePhotoUrl } from '../lib/googlePlaces';
 import { getSignedPhotoUrls } from '../lib/imageUpload';
+import { CategoryIcon } from '../components/CategoryIcon';
 import { ScheduleFormModal } from '../components/ScheduleFormModal';
 import { ScheduleDetailModal } from '../components/ScheduleDetailModal';
 import { ExpenseFormModal } from '../components/ExpenseFormModal';
@@ -11,7 +19,7 @@ import { AuditLogModal } from '../components/AuditLogModal';
 import type { Expense, Schedule } from '../types/models';
 
 export const SchedulePage: React.FC = () => {
-  const { trip, schedules, expenses } = useTrip();
+  const { trip, isTestMode, schedules, expenses } = useTrip();
 
   const tripDates = useMemo(
     () => (trip ? getDateList(trip.start_date, trip.end_date) : []),
@@ -33,8 +41,12 @@ export const SchedulePage: React.FC = () => {
     open: false
   });
 
-  // 각 일정의 첫 번째 업로드 사진만 썸네일 서명 URL 로드
   useEffect(() => {
+    if (isTestMode) {
+      setThumbUrls({});
+      return;
+    }
+
     const firstPaths = schedules
       .map((s) => s.image_paths?.[0])
       .filter((p): p is string => Boolean(p));
@@ -53,7 +65,7 @@ export const SchedulePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [schedules]);
+  }, [schedules, isTestMode]);
 
   if (!trip) {
     return null;
@@ -72,38 +84,46 @@ export const SchedulePage: React.FC = () => {
   const visibleDates = selectedDate === 'ALL' ? tripDates : [selectedDate];
   const activeDetailSchedule = schedules.find((s) => s.id === detailScheduleId) || null;
   const defaultNewDate = selectedDate === 'ALL' ? tripDates[0] || trip.start_date : selectedDate;
+  const useScrollTabs = tripDates.length >= 6;
 
   return (
     <div className="pb-28">
-      {/* 트리플 스타일 상단 헤더 */}
-      <header className="sticky top-0 z-20 border-b border-slate-100 bg-white/95 backdrop-blur">
-        <div className="px-5 pt-4 pb-3">
-          <div className="flex items-end justify-between">
-            <div>
-              <h1 className="text-xl font-extrabold tracking-tight text-slate-900">{trip.title}</h1>
-              <p className="mt-0.5 text-xs font-medium text-slate-400">
-                {trip.start_date} ~ {trip.end_date}
-              </p>
-            </div>
-            <span className="rounded-full bg-triple-50 px-2.5 py-1 text-[11px] font-bold text-triple-600">
-              총 {schedules.length}개 일정
-            </span>
-          </div>
+      <header
+        className={`sticky ${
+          isTestMode ? 'top-10' : 'top-0'
+        } z-20 border-b border-slate-100 bg-white/95 backdrop-blur`}
+      >
+        <div className="flex items-baseline justify-between gap-2 px-4 pt-2.5 pb-1.5">
+          <h1 className="truncate text-[15px] font-extrabold tracking-tight text-slate-900">
+            {trip.title}
+          </h1>
+          <span className="shrink-0 text-[11px] font-semibold text-slate-400">
+            {formatCompactDate(trip.start_date)}~{formatCompactDate(trip.end_date)} ·{' '}
+            {schedules.length}개
+          </span>
         </div>
 
-        {/* Day별 가로 스크롤 탭 */}
-        <div className="flex gap-2 overflow-x-auto px-5 pb-3 no-scrollbar">
+        <div
+          className={useScrollTabs ? 'flex overflow-x-auto px-2 no-scrollbar' : 'grid px-2'}
+          style={
+            useScrollTabs
+              ? undefined
+              : { gridTemplateColumns: `repeat(${tripDates.length + 1}, minmax(0, 1fr))` }
+          }
+        >
           <button
             type="button"
             onClick={() => setSelectedDate('ALL')}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-              selectedDate === 'ALL'
-                ? 'bg-slate-900 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
+            className={`relative flex items-center justify-center py-2 text-xs font-extrabold transition ${
+              useScrollTabs ? 'min-w-[60px] shrink-0 px-2.5' : ''
+            } ${selectedDate === 'ALL' ? 'text-slate-900' : 'text-slate-400 hover:text-slate-600'}`}
           >
-            전체
+            <span>전체</span>
+            {selectedDate === 'ALL' && (
+              <span className="absolute bottom-0 left-2 right-2 h-[2.5px] rounded-full bg-slate-900" />
+            )}
           </button>
+
           {tripDates.map((dateStr, idx) => {
             const active = selectedDate === dateStr;
             return (
@@ -111,30 +131,37 @@ export const SchedulePage: React.FC = () => {
                 key={dateStr}
                 type="button"
                 onClick={() => setSelectedDate(dateStr)}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                  active
-                    ? 'bg-triple-500 text-white shadow-sm'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
+                className={`relative flex flex-col items-center justify-center py-1.5 transition ${
+                  useScrollTabs ? 'min-w-[66px] shrink-0 px-2.5' : ''
+                } ${active ? 'text-triple-600' : 'text-slate-400 hover:text-slate-600'}`}
               >
-                Day {idx + 1} · {formatShortDate(dateStr)}
+                <span className="text-[11px] font-extrabold leading-tight">Day {idx + 1}</span>
+                <span
+                  className={`mt-0.5 text-[10px] font-semibold leading-none ${
+                    active ? 'text-triple-500' : 'text-slate-400'
+                  }`}
+                >
+                  {formatCompactDate(dateStr)}
+                </span>
+                {active && (
+                  <span className="absolute bottom-0 left-2 right-2 h-[2.5px] rounded-full bg-triple-500" />
+                )}
               </button>
             );
           })}
         </div>
       </header>
 
-      {/* Day별 세로 타임라인 */}
-      <main className="space-y-7 px-4 pt-5">
+      <main className="space-y-6 px-4 pt-4">
         {visibleDates.map((dateStr) => {
           const dayIndex = tripDates.indexOf(dateStr);
           const daySchedules = schedules.filter((s) => s.travel_date === dateStr);
 
           return (
             <section key={dateStr}>
-              <div className="mb-3 flex items-center justify-between px-1">
+              <div className="mb-2.5 flex items-center justify-between px-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-extrabold text-slate-900">
+                  <span className="text-[13px] font-extrabold text-slate-900">
                     Day {dayIndex >= 0 ? dayIndex + 1 : 1}
                   </span>
                   <span className="text-xs font-semibold text-slate-400">
@@ -162,19 +189,19 @@ export const SchedulePage: React.FC = () => {
                     setEditingSchedule(null);
                     setScheduleFormOpen(true);
                   }}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-200 bg-white py-6 text-xs font-semibold text-slate-400 hover:border-triple-500 hover:text-triple-500"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-200 bg-white py-5 text-xs font-semibold text-slate-400 hover:border-triple-500 hover:text-triple-500"
                 >
                   <Plus className="h-4 w-4" />
                   <span>이 날의 첫 일정을 추가해 보세요</span>
                 </button>
               ) : (
-                <div className="relative space-y-3 pl-7">
-                  {/* 타임라인 세로 연결선 */}
-                  <div className="absolute bottom-4 left-[11px] top-4 w-[2px] bg-slate-200" />
+                <div className="relative space-y-2.5 pl-6">
+                  <div className="absolute bottom-3.5 left-[9px] top-3.5 w-[2px] bg-slate-200" />
 
                   {daySchedules.map((item, idx) => {
-                    const meta = CATEGORY_META[item.category];
+                    const meta = CATEGORY_META[item.category] || CATEGORY_META.etc;
                     const expSummary = expenseSumBySchedule.get(item.id);
+                    const timeRange = formatTimeRange(item.start_time, item.end_time);
                     const firstUserPhoto = item.image_paths?.[0] ? thumbUrls[item.image_paths[0]] : null;
                     const googleThumb = !firstUserPhoto
                       ? getGooglePlacePhotoUrl(item.google_photo_name)
@@ -185,9 +212,8 @@ export const SchedulePage: React.FC = () => {
 
                     return (
                       <div key={item.id} className="relative">
-                        {/* 트리플 스타일 번호 핀 */}
                         <div
-                          className={`absolute -left-7 top-4 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold text-white shadow-sm ${meta.dotClass}`}
+                          className={`absolute -left-6 top-3 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold text-white shadow-sm ${meta.dotClass}`}
                         >
                           {idx + 1}
                         </div>
@@ -199,63 +225,62 @@ export const SchedulePage: React.FC = () => {
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') setDetailScheduleId(item.id);
                           }}
-                          className="flex cursor-pointer items-stretch gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] transition active:scale-[0.99]"
+                          className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-slate-100 bg-white px-3 py-2.5 shadow-[0_1px_6px_rgba(15,23,42,0.03)] transition active:scale-[0.99]"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="mb-1 flex items-center gap-1.5">
-                              <span
-                                className={`inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
-                              >
-                                {meta.emoji} {meta.label}
-                              </span>
-                              {item.start_time && (
-                                <span className="text-[11px] font-bold text-slate-400">
-                                  {item.start_time}
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <span
+                                  className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
+                                >
+                                  <CategoryIcon category={item.category} className="h-3 w-3" />
+                                  <span>{meta.label}</span>
                                 </span>
-                              )}
-                            </div>
+                                {timeRange && (
+                                  <span className="truncate text-[11px] font-bold text-slate-400">
+                                    {timeRange}
+                                  </span>
+                                )}
+                                {item.image_paths.length > 0 && (
+                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                    <ImageIcon className="h-2.5 w-2.5" />
+                                    <span>{item.image_paths.length}</span>
+                                  </span>
+                                )}
+                              </div>
 
-                            <h3 className="truncate text-[15px] font-extrabold text-slate-900">
-                              {item.title}
-                            </h3>
-
-                            {item.memo && (
-                              <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
-                                {item.memo}
-                              </p>
-                            )}
-
-                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                               <a
                                 href={mapsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
-                                className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-200"
+                                className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 hover:bg-slate-200"
                               >
-                                <ExternalLink className="h-3 w-3 text-triple-500" />
-                                <span>구글지도</span>
+                                <ExternalLink className="h-2.5 w-2.5 text-triple-500" />
+                                <span>지도</span>
                               </a>
+                            </div>
 
+                            <div className="mt-1 flex items-baseline justify-between gap-2">
+                              <h3 className="truncate text-[14px] font-extrabold text-slate-900">
+                                {item.title}
+                              </h3>
                               {expSummary && (
-                                <span className="inline-flex items-center gap-1 rounded-lg bg-triple-50 px-2 py-1 text-[11px] font-bold text-triple-600">
-                                  <Wallet className="h-3 w-3" />
-                                  <span>{formatKrw(expSummary.totalKrw)}</span>
-                                </span>
-                              )}
-
-                              {item.image_paths.length > 0 && (
-                                <span className="inline-flex items-center gap-0.5 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">
-                                  <ImageIcon className="h-3 w-3" />
-                                  <span>{item.image_paths.length}</span>
+                                <span className="shrink-0 text-[12px] font-extrabold text-triple-600">
+                                  {formatKrw(expSummary.totalKrw)}
                                 </span>
                               )}
                             </div>
+
+                            {item.memo && (
+                              <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                                {item.memo}
+                              </p>
+                            )}
                           </div>
 
-                          {/* 우측 대표사진 썸네일 */}
                           {cardThumb && (
-                            <div className="h-20 w-20 shrink-0 self-center overflow-hidden rounded-xl bg-slate-100">
+                            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-slate-100">
                               <img
                                 src={cardThumb}
                                 alt={item.title}
@@ -275,7 +300,6 @@ export const SchedulePage: React.FC = () => {
         })}
       </main>
 
-      {/* 하단 플로팅 '+ 새로운 일정 추가하기' 버튼 */}
       <div className="pointer-events-none fixed bottom-20 left-0 right-0 z-20 flex justify-center px-4 pb-safe">
         <button
           type="button"
@@ -290,7 +314,6 @@ export const SchedulePage: React.FC = () => {
         </button>
       </div>
 
-      {/* 모달들 */}
       <ScheduleFormModal
         open={scheduleFormOpen}
         onClose={() => {

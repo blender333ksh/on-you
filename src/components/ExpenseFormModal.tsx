@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Calculator } from 'lucide-react';
-import { supabase } from '../lib/supabase';
 import { useTrip } from '../context/TripContext';
-import { buildCustomSplits, buildEqualSplits } from '../lib/settlement';
+import {
+  buildCustomSplits,
+  buildEqualSplits,
+  resolveRateForCurrency
+} from '../lib/settlement';
 import { formatKrw } from '../lib/format';
-import type { CurrencyCode, Expense, SplitMode } from '../types/models';
+import type { CurrencyCode, Expense, ExpenseSplitsMap, SplitMode } from '../types/models';
 
 interface ExpenseFormModalProps {
   open: boolean;
@@ -23,12 +26,11 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   defaultTitle = '',
   editingExpense = null
 }) => {
-  const { trip, members, currentMember, refreshData } = useTrip();
+  const { trip, members, currentMember, saveExpense } = useTrip();
 
   const [title, setTitle] = useState('');
   const [amountInput, setAmountInput] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode>('TWD');
-  const [exchangeRateInput, setExchangeRateInput] = useState('44');
   const [memo, setMemo] = useState('');
   const [splitMode, setSplitMode] = useState<SplitMode>('equal');
 
@@ -39,18 +41,17 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (!open || !trip) return;
 
     const memberIds = members.map((m) => m.id);
-    const defaultRates = trip.default_rates || { KRW: 1, TWD: 44, USD: 1400 };
 
     if (editingExpense) {
       setTitle(editingExpense.title);
       setAmountInput(String(editingExpense.amount));
       setCurrency(editingExpense.currency);
-      setExchangeRateInput(String(editingExpense.exchange_rate));
       setMemo(editingExpense.memo || '');
       setSplitMode(editingExpense.split_mode);
 
@@ -75,7 +76,6 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setTitle(defaultTitle);
       setAmountInput('');
       setCurrency('TWD');
-      setExchangeRateInput(String(defaultRates.TWD ?? 44));
       setMemo('');
       setSplitMode('equal');
 
@@ -101,14 +101,34 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   }, [open, editingExpense, defaultTitle, trip, members, currentMember?.id]);
 
   const parsedAmount = Number(amountInput) || 0;
-  const parsedRate = currency === 'KRW' ? 1 : Number(exchangeRateInput) || 0;
+  const parsedRate = resolveRateForCurrency(
+    currency,
+    trip?.default_rates,
+    currency === 'TWD' ? 44 : currency === 'USD' ? 1400 : 1
+  );
   const memberIds = useMemo(() => members.map((m) => m.id), [members]);
 
   const equalPreview = useMemo(() => {
     const payerIds = memberIds.filter((id) => payerCheckedMap[id]);
     const userIds = memberIds.filter((id) => userCheckedMap[id]);
-    return buildEqualSplits(parsedAmount, parsedRate, memberIds, payerIds, userIds);
+    try {
+      const computed = buildEqualSplits(parsedAmount, parsedRate, memberIds, payerIds, userIds);
+      return {
+        amountKrw: computed.amountKrw,
+        splits: computed.splits,
+        overflowError: null as string | null
+      };
+    } catch (err) {
+      return {
+        amountKrw: null as number | null,
+        splits: {} as ExpenseSplitsMap,
+        overflowError:
+          err instanceof Error ? err.message : '환산된 금액이 허용 범위를 초과했습니다.'
+      };
+    }
   }, [parsedAmount, parsedRate, memberIds, payerCheckedMap, userCheckedMap]);
+
+  const liveTotalKrw = equalPreview.amountKrw;
 
   const customSums = useMemo(() => {
     let paidSum = 0;
@@ -126,8 +146,6 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
   const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
     setCurrency(nextCurrency);
-    const rates = trip.default_rates || { KRW: 1, TWD: 44, USD: 1400 };
-    setExchangeRateInput(String(rates[nextCurrency] ?? 1));
   };
 
   const handleSwitchMode = (nextMode: SplitMode) => {
@@ -147,6 +165,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setErrorMessage(null);
 
     if (!title.trim()) {
@@ -158,91 +177,89 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       return;
     }
     if (parsedRate <= 0) {
-      setErrorMessage('올바른 환율을 입력해 주세요.');
+      setErrorMessage('올바른 공통 환율이 설정되어 있는지 확인해 주세요.');
+      return;
+    }
+    if (equalPreview.overflowError) {
+      setErrorMessage(equalPreview.overflowError);
       return;
     }
 
     let finalAmountKrw: number;
-    let finalSplits: typeof equalPreview.splits;
+    let finalSplits: ExpenseSplitsMap;
 
-    if (splitMode === 'equal') {
-      const payerIds = memberIds.filter((id) => payerCheckedMap[id]);
-      const userIds = memberIds.filter((id) => userCheckedMap[id]);
+    try {
+      if (splitMode === 'equal') {
+        const payerIds = memberIds.filter((id) => payerCheckedMap[id]);
+        const userIds = memberIds.filter((id) => userCheckedMap[id]);
 
-      if (payerIds.length === 0) {
-        setErrorMessage('결제한 사람을 1명 이상 선택해 주세요.');
-        return;
-      }
-      if (userIds.length === 0) {
-        setErrorMessage('이용한 사람을 1명 이상 선택해 주세요.');
-        return;
-      }
+        if (payerIds.length === 0) {
+          setErrorMessage('결제한 사람을 1명 이상 선택해 주세요.');
+          return;
+        }
+        if (userIds.length === 0) {
+          setErrorMessage('이용한 사람을 1명 이상 선택해 주세요.');
+          return;
+        }
 
-      const computed = buildEqualSplits(parsedAmount, parsedRate, memberIds, payerIds, userIds);
-      finalAmountKrw = computed.amountKrw;
-      finalSplits = computed.splits;
-    } else {
-      if (Math.abs(customSums.paidSum - parsedAmount) > 0.01) {
-        setErrorMessage(
-          `결제 합계(${customSums.paidSum.toLocaleString()})가 총 금액(${parsedAmount.toLocaleString()})과 일치해야 합니다.`
-        );
-        return;
-      }
-      if (Math.abs(customSums.owedSum - parsedAmount) > 0.01) {
-        setErrorMessage(
-          `이용 합계(${customSums.owedSum.toLocaleString()})가 총 금액(${parsedAmount.toLocaleString()})과 일치해야 합니다.`
-        );
-        return;
-      }
+        const computed = buildEqualSplits(parsedAmount, parsedRate, memberIds, payerIds, userIds);
+        finalAmountKrw = computed.amountKrw;
+        finalSplits = computed.splits;
+      } else {
+        if (Math.abs(customSums.paidSum - parsedAmount) > 0.01) {
+          setErrorMessage(
+            `결제 합계(${customSums.paidSum.toLocaleString()})가 총 금액(${parsedAmount.toLocaleString()})과 일치해야 합니다.`
+          );
+          return;
+        }
+        if (Math.abs(customSums.owedSum - parsedAmount) > 0.01) {
+          setErrorMessage(
+            `이용 합계(${customSums.owedSum.toLocaleString()})가 총 금액(${parsedAmount.toLocaleString()})과 일치해야 합니다.`
+          );
+          return;
+        }
 
-      const rawPaid: Record<string, number> = {};
-      const rawOwed: Record<string, number> = {};
-      for (const id of memberIds) {
-        rawPaid[id] = Number(customPaidMap[id]) || 0;
-        rawOwed[id] = Number(customOwedMap[id]) || 0;
-      }
+        const rawPaid: Record<string, number> = {};
+        const rawOwed: Record<string, number> = {};
+        for (const id of memberIds) {
+          rawPaid[id] = Number(customPaidMap[id]) || 0;
+          rawOwed[id] = Number(customOwedMap[id]) || 0;
+        }
 
-      const computed = buildCustomSplits(parsedAmount, parsedRate, memberIds, rawPaid, rawOwed);
-      finalAmountKrw = computed.amountKrw;
-      finalSplits = computed.splits;
+        const computed = buildCustomSplits(parsedAmount, parsedRate, memberIds, rawPaid, rawOwed);
+        finalAmountKrw = computed.amountKrw;
+        finalSplits = computed.splits;
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '금액 계산에 실패했습니다.');
+      return;
     }
 
+    submittingRef.current = true;
     setSaving(true);
     try {
-      const payload = {
-        trip_id: trip.id,
-        schedule_id: editingExpense ? editingExpense.schedule_id : linkedScheduleId,
-        title: title.trim(),
-        amount: parsedAmount,
-        currency,
-        exchange_rate: parsedRate,
-        amount_krw: finalAmountKrw,
-        split_mode: splitMode,
-        splits: finalSplits,
-        memo: memo.trim()
-      };
-
-      if (editingExpense) {
-        const { error } = await supabase.from('expenses').update(payload).eq('id', editingExpense.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from('expenses').insert({
-          ...payload,
-          created_by: currentMember?.id || null
-        });
-        if (error) throw error;
-      }
-
-      await refreshData();
+      await saveExpense(
+        {
+          schedule_id: editingExpense ? editingExpense.schedule_id : linkedScheduleId,
+          title: title.trim(),
+          amount: parsedAmount,
+          currency,
+          exchange_rate: parsedRate,
+          amount_krw: finalAmountKrw,
+          split_mode: splitMode,
+          splits: finalSplits,
+          memo: memo.trim()
+        },
+        editingExpense
+      );
       onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '지출 저장에 실패했습니다.');
     } finally {
+      submittingRef.current = false;
       setSaving(false);
     }
   };
-
-  const liveTotalKrw = Math.round(parsedAmount * parsedRate);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 sm:items-center">
@@ -277,7 +294,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
             />
           </div>
 
-          {/* 2. 통화 선택 + 금액 + 환율 */}
+          {/* 2. 통화 선택 + 금액 + 여행 공통 환율 표시 */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
             <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-200/70 p-1">
               {CURRENCIES.map((code) => (
@@ -315,28 +332,30 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-bold text-slate-500">
-                  적용 환율 (1 {currency} = 원)
+                  여행 공통 환율
                 </label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  min="0"
-                  disabled={currency === 'KRW'}
-                  value={currency === 'KRW' ? '1' : exchangeRateInput}
-                  onChange={(e) => setExchangeRateInput(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-triple-500 disabled:bg-slate-100 disabled:text-slate-400"
-                />
+                <div className="flex h-[46px] flex-col justify-center rounded-xl border border-slate-200 bg-slate-100 px-3">
+                  <span className="text-sm font-bold text-slate-700">
+                    {currency === 'KRW'
+                      ? '1 KRW = 1원'
+                      : `1 ${currency} = ${parsedRate.toLocaleString()}원`}
+                  </span>
+                  {currency !== 'KRW' && (
+                    <span className="text-[10px] font-medium text-slate-400">
+                      설정 탭에서 일괄 변경
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
             <div className="flex items-center justify-between rounded-xl bg-triple-50 px-3 py-2 text-xs">
               <span className="font-semibold text-triple-600">원화 환산 정산 금액</span>
-              <span className="text-sm font-extrabold text-triple-600">{formatKrw(liveTotalKrw)}</span>
+              <span className={`text-sm font-extrabold ${equalPreview.overflowError ? 'text-rose-500' : 'text-triple-600'}`}>{liveTotalKrw === null ? '계산 범위 초과' : formatKrw(liveTotalKrw)}</span>
             </div>
           </div>
 
-          {/* 3. 결제 / 이용 매트릭스 (트리플 스타일 + 직접 입력 전환) */}
+          {/* 3. 결제 / 이용 매트릭스 */}
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-bold text-slate-700">결제 · 이용 멤버</span>
@@ -475,7 +494,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
             />
           </div>
 
-          {errorMessage && <p className="text-xs font-semibold text-rose-500">{errorMessage}</p>}
+          {(errorMessage || equalPreview.overflowError) && <p className="text-xs font-semibold text-rose-500">{errorMessage || equalPreview.overflowError}</p>}
 
           <button
             type="submit"

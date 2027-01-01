@@ -12,7 +12,15 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       scope: BASE_PATH,
-      includeAssets: ['favicon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'],
+      includeAssets: [
+        'favicon.ico',
+        'favicon-16x16.png',
+        'favicon-32x32.png',
+        'apple-touch-icon.png',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'pwa-maskable-512x512.png'
+      ],
       workbox: {
         cacheId: 'triple-pwa-cache',
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
@@ -33,16 +41,22 @@ export default defineConfig({
         theme_color: '#368FFF',
         icons: [
           {
-            src: `${BASE_PATH}icons/icon-192.png`,
+            src: `${BASE_PATH}pwa-192x192.png`,
             sizes: '192x192',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
           },
           {
-            src: `${BASE_PATH}icons/icon-512.png`,
+            src: `${BASE_PATH}pwa-512x512.png`,
             sizes: '512x512',
             type: 'image/png',
-            purpose: 'any maskable'
+            purpose: 'any'
+          },
+          {
+            src: `${BASE_PATH}pwa-maskable-512x512.png`,
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable'
           }
         ]
       }

@@ -6,6 +6,7 @@ export type ScheduleCategory =
   | 'hotel'
   | 'sightseeing'
   | 'transport'
+  | 'flight'
   | 'etc';
 
 export type SplitMode = 'equal' | 'custom';
@@ -41,6 +42,7 @@ export interface Schedule {
   trip_id: string;
   travel_date: string;
   start_time: string | null;
+  end_time: string | null;
   title: string;
   category: ScheduleCategory;
   address: string;
@@ -87,7 +89,7 @@ export interface Expense {
 export interface AuditLog {
   id: string;
   trip_id: string;
-  entity_type: 'schedule' | 'expense';
+  entity_type: 'schedule' | 'expense' | 'trip';
   entity_id: string;
   action: 'INSERT' | 'UPDATE' | 'DELETE';
   actor_id: string | null;
