@@ -1,10 +1,34 @@
 import type {
+  CurrencyCode,
+  DefaultRates,
   Expense,
   ExpenseSplitsMap,
   Member,
   MemberBalance,
   SettlementTransfer
 } from '../types/models';
+
+export function convertToKrwInteger(amountRaw: number, exchangeRate: number): number {
+  if (!Number.isFinite(amountRaw) || !Number.isFinite(exchangeRate)) {
+    return 0;
+  }
+  return Math.round(Number((amountRaw * exchangeRate).toFixed(6)));
+}
+
+export function resolveRateForCurrency(
+  currency: CurrencyCode,
+  rates?: DefaultRates | null,
+  fallbackRate = 1
+): number {
+  if (currency === 'KRW') {
+    return 1;
+  }
+  const candidate = rates?.[currency];
+  if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
+    return candidate;
+  }
+  return Number.isFinite(fallbackRate) && fallbackRate > 0 ? fallbackRate : 1;
+}
 
 function distributeInteger(total: number, ids: string[]): Record<string, number> {
   const result: Record<string, number> = {};
@@ -87,7 +111,7 @@ export function buildEqualSplits(
   payerIds: string[],
   userIds: string[]
 ): { amountKrw: number; splits: ExpenseSplitsMap } {
-  const amountKrw = Math.round(amountRaw * exchangeRate);
+  const amountKrw = convertToKrwInteger(amountRaw, exchangeRate);
   const paidRawMap = distributeRaw(amountRaw, payerIds);
   const owedRawMap = distributeRaw(amountRaw, userIds);
   const paidKrwMap = distributeInteger(amountKrw, payerIds);
@@ -118,7 +142,7 @@ export function buildCustomSplits(
   rawPaidMap: Record<string, number>,
   rawOwedMap: Record<string, number>
 ): { amountKrw: number; splits: ExpenseSplitsMap } {
-  const amountKrw = Math.round(amountRaw * exchangeRate);
+  const amountKrw = convertToKrwInteger(amountRaw, exchangeRate);
   const paidKrwMap = convertRawSharesToExactKrw(rawPaidMap, amountKrw, memberIds);
   const owedKrwMap = convertRawSharesToExactKrw(rawOwedMap, amountKrw, memberIds);
 
@@ -139,14 +163,111 @@ export function buildCustomSplits(
   return { amountKrw, splits };
 }
 
+/**
+ * A-2 공통 환율 적용:
+ * 여행 기본 환율(trips.default_rates)을 기준으로 외화 지출의 KRW 총액과 분담액을 재계산합니다.
+ */
+export function resolveExpenseWithRates(
+  expense: Expense,
+  rates?: DefaultRates | null,
+  orderedMemberIds?: string[]
+): Expense {
+  const activeRate = resolveRateForCurrency(expense.currency, rates, expense.exchange_rate);
+  const existingSplits = expense.splits || {};
+  const splitKeys = Object.keys(existingSplits);
+
+  const memberIdSet = new Set<string>();
+  const memberIds: string[] = [];
+  for (const id of orderedMemberIds || []) {
+    if (!memberIdSet.has(id) && id in existingSplits) {
+      memberIdSet.add(id);
+      memberIds.push(id);
+    }
+  }
+  for (const id of splitKeys) {
+    if (!memberIdSet.has(id)) {
+      memberIdSet.add(id);
+      memberIds.push(id);
+    }
+  }
+
+  if (memberIds.length === 0) {
+    return {
+      ...expense,
+      exchange_rate: activeRate,
+      amount_krw: convertToKrwInteger(Number(expense.amount || 0), activeRate)
+    };
+  }
+
+  const amountRaw = Number(expense.amount || 0);
+
+  if (expense.split_mode === 'equal') {
+    const payerIds = memberIds.filter((id) => existingSplits[id]?.payerChecked);
+    const userIds = memberIds.filter((id) => existingSplits[id]?.userChecked);
+    if (payerIds.length > 0 && userIds.length > 0) {
+      const recomputed = buildEqualSplits(amountRaw, activeRate, memberIds, payerIds, userIds);
+      return {
+        ...expense,
+        exchange_rate: activeRate,
+        amount_krw: recomputed.amountKrw,
+        splits: recomputed.splits
+      };
+    }
+  } else {
+    const rawPaidMap: Record<string, number> = {};
+    const rawOwedMap: Record<string, number> = {};
+    let paidRawSum = 0;
+    let owedRawSum = 0;
+
+    for (const id of memberIds) {
+      const paidRaw = Number(existingSplits[id]?.paidRaw || 0);
+      const owedRaw = Number(existingSplits[id]?.owedRaw || 0);
+      rawPaidMap[id] = paidRaw;
+      rawOwedMap[id] = owedRaw;
+      paidRawSum += paidRaw;
+      owedRawSum += owedRaw;
+    }
+
+    if (paidRawSum > 0 && owedRawSum > 0) {
+      const recomputed = buildCustomSplits(amountRaw, activeRate, memberIds, rawPaidMap, rawOwedMap);
+      return {
+        ...expense,
+        exchange_rate: activeRate,
+        amount_krw: recomputed.amountKrw,
+        splits: recomputed.splits
+      };
+    }
+  }
+
+  return {
+    ...expense,
+    exchange_rate: activeRate,
+    amount_krw: convertToKrwInteger(amountRaw, activeRate)
+  };
+}
+
+export function resolveExpensesWithRates(
+  expenses: Expense[],
+  rates?: DefaultRates | null,
+  members?: Member[]
+): Expense[] {
+  if (!rates) {
+    return expenses;
+  }
+  const orderedIds = members?.map((m) => m.id);
+  return expenses.map((exp) => resolveExpenseWithRates(exp, rates, orderedIds));
+}
+
 export function calculateSettlement(
   members: Member[],
-  expenses: Expense[]
+  expenses: Expense[],
+  rates?: DefaultRates | null
 ): {
   balances: MemberBalance[];
   transfers: SettlementTransfer[];
   totalKrw: number;
 } {
+  const effectiveExpenses = rates ? resolveExpensesWithRates(expenses, rates, members) : expenses;
   const paidTotals = new Map<string, number>();
   const owedTotals = new Map<string, number>();
 
@@ -157,7 +278,7 @@ export function calculateSettlement(
 
   let totalKrw = 0;
 
-  for (const expense of expenses) {
+  for (const expense of effectiveExpenses) {
     totalKrw += Number(expense.amount_krw || 0);
     const splits = expense.splits || {};
     for (const [memberId, entry] of Object.entries(splits)) {

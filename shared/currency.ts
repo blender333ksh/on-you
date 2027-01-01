@@ -1,4 +1,4 @@
-export const SUPPORTED_CURRENCIES = ["KRW", "JPY", "USD", "EUR"] as const;
+export const SUPPORTED_CURRENCIES = ["KRW", "TWD", "JPY", "USD", "EUR"] as const;
 export type CurrencyCode = (typeof SUPPORTED_CURRENCIES)[number];
 
 export interface CurrencyMeta {
@@ -9,6 +9,7 @@ export interface CurrencyMeta {
 
 export const CURRENCY_META: Record<CurrencyCode, CurrencyMeta> = {
   KRW: { code: "KRW", decimals: 0, symbol: "₩" },
+  TWD: { code: "TWD", decimals: 0, symbol: "NT$" },
   JPY: { code: "JPY", decimals: 0, symbol: "¥" },
   USD: { code: "USD", decimals: 2, symbol: "$" },
   EUR: { code: "EUR", decimals: 2, symbol: "€" },

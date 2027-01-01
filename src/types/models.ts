@@ -87,7 +87,7 @@ export interface Expense {
 export interface AuditLog {
   id: string;
   trip_id: string;
-  entity_type: 'schedule' | 'expense';
+  entity_type: 'schedule' | 'expense' | 'trip';
   entity_id: string;
   action: 'INSERT' | 'UPDATE' | 'DELETE';
   actor_id: string | null;

@@ -5,12 +5,12 @@ import { calculateSettlement } from '../lib/settlement';
 import { formatKrw } from '../lib/format';
 
 export const SettlementPage: React.FC = () => {
-  const { members, expenses } = useTrip();
+  const { trip, members, expenses } = useTrip();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const { balances, transfers, totalKrw } = useMemo(
-    () => calculateSettlement(members, expenses),
-    [members, expenses]
+    () => calculateSettlement(members, expenses, trip?.default_rates),
+    [members, expenses, trip?.default_rates]
   );
 
   const handleCopy = async (key: string, text: string) => {
@@ -30,6 +30,12 @@ export const SettlementPage: React.FC = () => {
         <p className="mt-1 text-xs text-slate-500">
           총 지출 <strong className="text-slate-800">{formatKrw(totalKrw)}</strong> 기준 최소 송금 계산 결과입니다.
         </p>
+        {trip?.default_rates && (
+          <p className="mt-1 text-[11px] font-semibold text-triple-600">
+            적용 공통 환율: 1 TWD = {Number(trip.default_rates.TWD).toLocaleString()}원 · 1 USD ={' '}
+            {Number(trip.default_rates.USD).toLocaleString()}원
+          </p>
+        )}
       </header>
 
       <main className="space-y-6 px-4 pt-5">

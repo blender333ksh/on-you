@@ -6,6 +6,24 @@ export function buildAuditSummaryLines(log: AuditLog, members: Member[]): string
   const before = log.before_data;
   const after = log.after_data;
 
+  if (log.entity_type === 'trip') {
+    const oldRates = (before?.default_rates as Record<string, number> | undefined) || {};
+    const newRates = (after?.default_rates as Record<string, number> | undefined) || {};
+    const rateLines: string[] = [];
+
+    for (const code of ['TWD', 'USD'] as const) {
+      const prevRate = Number(oldRates[code]);
+      const nextRate = Number(newRates[code]);
+      if (Number.isFinite(prevRate) && Number.isFinite(nextRate) && prevRate !== nextRate) {
+        rateLines.push(
+          `기본 환율 (1 ${code}): ${prevRate.toLocaleString()}원 → ${nextRate.toLocaleString()}원`
+        );
+      }
+    }
+
+    return rateLines.length > 0 ? rateLines : ['여행 기본 환율이 변경되었습니다.'];
+  }
+
   if (log.action === 'INSERT' && after) {
     const title = String(after.title || '항목');
     if (log.entity_type === 'expense') {
@@ -66,7 +84,7 @@ export function buildAuditSummaryLines(log: AuditLog, members: Member[]): string
       lines.push(`금액: ${oldText} → ${newText}`);
     }
     if (Number(before.exchange_rate) !== Number(after.exchange_rate)) {
-      lines.push(`환율: ${Number(before.exchange_rate)} → ${Number(after.exchange_rate)}`);
+      lines.push(`저장 시점 환율: ${Number(before.exchange_rate)} → ${Number(after.exchange_rate)}`);
     }
     if (before.split_mode !== after.split_mode) {
       lines.push(

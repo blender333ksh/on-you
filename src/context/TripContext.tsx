@@ -1,8 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { buildMemberEmail } from '../lib/authEmail';
 import { setRememberMePreference } from '../lib/storage';
+import { resolveExpensesWithRates } from '../lib/settlement';
 import type { Expense, Member, Schedule, Trip } from '../types/models';
 
 interface TripContextValue {
@@ -33,17 +34,22 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [trip, setTrip] = useState<Trip | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [rawExpenses, setRawExpenses] = useState<Expense[]>([]);
   const [initializing, setInitializing] = useState(true);
   const [dataLoading, setDataLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const expenses = useMemo(
+    () => resolveExpensesWithRates(rawExpenses, trip?.default_rates, members),
+    [rawExpenses, trip?.default_rates, members]
+  );
 
   const clearTripState = useCallback(() => {
     setCurrentMember(null);
     setTrip(null);
     setMembers([]);
     setSchedules([]);
-    setExpenses([]);
+    setRawExpenses([]);
   }, []);
 
   const loadTripData = useCallback(
@@ -94,7 +100,7 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setTrip(tripRes.data as Trip);
         setMembers((membersRes.data || []) as Member[]);
         setSchedules((schedulesRes.data || []) as Schedule[]);
-        setExpenses((expensesRes.data || []) as Expense[]);
+        setRawExpenses((expensesRes.data || []) as Expense[]);
       } catch (err) {
         const message = err instanceof Error ? err.message : '여행 데이터를 불러오지 못했습니다.';
         setErrorMessage(message);

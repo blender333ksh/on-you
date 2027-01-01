@@ -71,7 +71,7 @@ create table if not exists public.expenses (
 create table if not exists public.audit_logs (
   id uuid primary key default gen_random_uuid(),
   trip_id uuid not null references public.trips(id) on delete cascade,
-  entity_type text not null check (entity_type in ('schedule', 'expense')),
+  entity_type text not null check (entity_type in ('schedule', 'expense', 'trip')),
   entity_id uuid not null,
   action text not null check (action in ('INSERT', 'UPDATE', 'DELETE')),
   actor_id uuid references public.members(id) on delete set null,
@@ -246,3 +246,33 @@ alter publication supabase_realtime add table public.trips;
 alter publication supabase_realtime add table public.members;
 alter publication supabase_realtime add table public.schedules;
 alter publication supabase_realtime add table public.expenses;
+
+-- 12. 여행 공통 환율 변경 감사 트리거 (A-2)
+create or replace function public.record_trip_rates_audit_log()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if (old.default_rates is distinct from new.default_rates) then
+    insert into public.audit_logs (
+      trip_id, entity_type, entity_id, action, actor_id, before_data, after_data
+    ) values (
+      new.id,
+      'trip',
+      new.id,
+      'UPDATE',
+      auth.uid(),
+      jsonb_build_object('default_rates', old.default_rates),
+      jsonb_build_object('default_rates', new.default_rates)
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_audit_trip_rates on public.trips;
+create trigger trg_audit_trip_rates
+  after update of default_rates on public.trips
+  for each row execute function public.record_trip_rates_audit_log();

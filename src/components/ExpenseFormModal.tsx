@@ -1,8 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Calculator } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useTrip } from '../context/TripContext';
-import { buildCustomSplits, buildEqualSplits } from '../lib/settlement';
+import {
+  buildCustomSplits,
+  buildEqualSplits,
+  convertToKrwInteger,
+  resolveRateForCurrency
+} from '../lib/settlement';
 import { formatKrw } from '../lib/format';
 import type { CurrencyCode, Expense, SplitMode } from '../types/models';
 
@@ -28,7 +33,6 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   const [title, setTitle] = useState('');
   const [amountInput, setAmountInput] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode>('TWD');
-  const [exchangeRateInput, setExchangeRateInput] = useState('44');
   const [memo, setMemo] = useState('');
   const [splitMode, setSplitMode] = useState<SplitMode>('equal');
 
@@ -39,18 +43,17 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (!open || !trip) return;
 
     const memberIds = members.map((m) => m.id);
-    const defaultRates = trip.default_rates || { KRW: 1, TWD: 44, USD: 1400 };
 
     if (editingExpense) {
       setTitle(editingExpense.title);
       setAmountInput(String(editingExpense.amount));
       setCurrency(editingExpense.currency);
-      setExchangeRateInput(String(editingExpense.exchange_rate));
       setMemo(editingExpense.memo || '');
       setSplitMode(editingExpense.split_mode);
 
@@ -75,7 +78,6 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setTitle(defaultTitle);
       setAmountInput('');
       setCurrency('TWD');
-      setExchangeRateInput(String(defaultRates.TWD ?? 44));
       setMemo('');
       setSplitMode('equal');
 
@@ -101,7 +103,12 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   }, [open, editingExpense, defaultTitle, trip, members, currentMember?.id]);
 
   const parsedAmount = Number(amountInput) || 0;
-  const parsedRate = currency === 'KRW' ? 1 : Number(exchangeRateInput) || 0;
+  const parsedRate = resolveRateForCurrency(
+    currency,
+    trip?.default_rates,
+    currency === 'TWD' ? 44 : currency === 'USD' ? 1400 : 1
+  );
+  const liveTotalKrw = convertToKrwInteger(parsedAmount, parsedRate);
   const memberIds = useMemo(() => members.map((m) => m.id), [members]);
 
   const equalPreview = useMemo(() => {
@@ -126,8 +133,6 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
   const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
     setCurrency(nextCurrency);
-    const rates = trip.default_rates || { KRW: 1, TWD: 44, USD: 1400 };
-    setExchangeRateInput(String(rates[nextCurrency] ?? 1));
   };
 
   const handleSwitchMode = (nextMode: SplitMode) => {
@@ -147,6 +152,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setErrorMessage(null);
 
     if (!title.trim()) {
@@ -158,7 +164,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       return;
     }
     if (parsedRate <= 0) {
-      setErrorMessage('올바른 환율을 입력해 주세요.');
+      setErrorMessage('올바른 공통 환율이 설정되어 있는지 확인해 주세요.');
       return;
     }
 
@@ -207,6 +213,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       finalSplits = computed.splits;
     }
 
+    submittingRef.current = true;
     setSaving(true);
     try {
       const payload = {
@@ -238,11 +245,10 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '지출 저장에 실패했습니다.');
     } finally {
+      submittingRef.current = false;
       setSaving(false);
     }
   };
-
-  const liveTotalKrw = Math.round(parsedAmount * parsedRate);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 sm:items-center">
@@ -277,7 +283,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
             />
           </div>
 
-          {/* 2. 통화 선택 + 금액 + 환율 */}
+          {/* 2. 통화 선택 + 금액 + 여행 공통 환율 표시 */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
             <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-200/70 p-1">
               {CURRENCIES.map((code) => (
@@ -315,18 +321,20 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-bold text-slate-500">
-                  적용 환율 (1 {currency} = 원)
+                  여행 공통 환율
                 </label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  min="0"
-                  disabled={currency === 'KRW'}
-                  value={currency === 'KRW' ? '1' : exchangeRateInput}
-                  onChange={(e) => setExchangeRateInput(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold outline-none focus:border-triple-500 disabled:bg-slate-100 disabled:text-slate-400"
-                />
+                <div className="flex h-[46px] flex-col justify-center rounded-xl border border-slate-200 bg-slate-100 px-3">
+                  <span className="text-sm font-bold text-slate-700">
+                    {currency === 'KRW'
+                      ? '1 KRW = 1원'
+                      : `1 ${currency} = ${parsedRate.toLocaleString()}원`}
+                  </span>
+                  {currency !== 'KRW' && (
+                    <span className="text-[10px] font-medium text-slate-400">
+                      설정 탭에서 일괄 변경
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 

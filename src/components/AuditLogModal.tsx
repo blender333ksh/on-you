@@ -19,6 +19,12 @@ const ACTION_BADGE: Record<AuditLog['action'], { text: string; className: string
   DELETE: { text: '삭제', className: 'bg-rose-50 text-rose-700' }
 };
 
+const ENTITY_BADGE: Record<AuditLog['entity_type'], { text: string; className: string }> = {
+  schedule: { text: '일정', className: 'bg-slate-200/70 text-slate-700' },
+  expense: { text: '지출', className: 'bg-amber-50 text-amber-700' },
+  trip: { text: '환율', className: 'bg-triple-50 text-triple-600' }
+};
+
 export const AuditLogModal: React.FC<AuditLogModalProps> = ({
   open,
   onClose,
@@ -92,16 +98,24 @@ export const AuditLogModal: React.FC<AuditLogModalProps> = ({
             <ol className="space-y-4">
               {logs.map((log) => {
                 const badge = ACTION_BADGE[log.action];
+                const entityBadge = ENTITY_BADGE[log.entity_type];
                 const actorName = log.actor_id ? memberMap.get(log.actor_id) || '멤버' : '시스템';
                 const lines = buildAuditSummaryLines(log, members);
 
                 return (
                   <li key={log.id} className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${badge.className}`}>
                           {badge.text}
                         </span>
+                        {entityBadge && (
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${entityBadge.className}`}
+                          >
+                            {entityBadge.text}
+                          </span>
+                        )}
                         <span className="text-sm font-bold text-slate-800">{actorName}</span>
                       </div>
                       <span className="text-xs text-slate-400">{formatDateTimeKo(log.created_at)}</span>
