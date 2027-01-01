@@ -34,6 +34,12 @@ export const CATEGORY_META: Record<
     dotClass: 'bg-slate-500',
     emoji: '🚇'
   },
+  flight: {
+    label: '항공',
+    badgeClass: 'bg-sky-50 text-sky-600 border-sky-200',
+    dotClass: 'bg-sky-500',
+    emoji: '✈'
+  },
   etc: {
     label: '기타',
     badgeClass: 'bg-purple-50 text-purple-600 border-purple-200',
