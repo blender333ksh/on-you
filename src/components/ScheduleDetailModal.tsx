@@ -8,7 +8,8 @@ import {
   Pencil,
   History,
   Plus,
-  Clock
+  Clock,
+  Lock
 } from 'lucide-react';
 import { useTrip } from '../context/TripContext';
 import { useSubmitLock } from '../hooks/useSubmitLock';
@@ -126,7 +127,7 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
   };
 
   const handleDeleteSchedule = async () => {
-    if (deleting) return;
+    if (deleting || schedule.is_locked) return;
     if (
       !window.confirm(
         `"${schedule.title}" 일정을 삭제할까요? 연결된 지출 내역은 가계부에 그대로 유지됩니다.`
@@ -156,6 +157,12 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
                 <CategoryIcon category={schedule.category} className="h-3 w-3" />
                 <span>{categoryMeta.label}</span>
               </span>
+              {schedule.is_locked && (
+                <span className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                  <Lock className="h-2.5 w-2.5" />
+                  <span>삭제 잠금</span>
+                </span>
+              )}
               <span className="text-xs font-medium text-slate-400">
                 {formatShortDate(schedule.travel_date)}
               </span>
@@ -353,14 +360,21 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            disabled={deleting}
-            onClick={() => void handleDeleteSchedule()}
-            className="w-full rounded-xl py-2.5 text-xs font-bold text-rose-500 hover:bg-rose-50"
-          >
-            {deleting ? '삭제 중...' : '이 일정 삭제하기'}
-          </button>
+          {schedule.is_locked ? (
+            <div className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-50 py-2.5 text-xs font-semibold text-slate-400">
+              <Lock className="h-3.5 w-3.5" />
+              <span>고정된 항공 일정은 수정만 가능하며 삭제할 수 없습니다</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void handleDeleteSchedule()}
+              className="w-full rounded-xl py-2.5 text-xs font-bold text-rose-500 hover:bg-rose-50"
+            >
+              {deleting ? '삭제 중...' : '이 일정 삭제하기'}
+            </button>
+          )}
         </div>
       </div>
     </div>

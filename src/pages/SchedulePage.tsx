@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, ExternalLink, Image as ImageIcon } from 'lucide-react';
+import { Plus, ExternalLink, Image as ImageIcon, Lock } from 'lucide-react';
 import { useTrip } from '../context/TripContext';
 import {
   CATEGORY_META,
@@ -215,7 +215,11 @@ export const SchedulePage: React.FC = () => {
                         <div
                           className={`absolute -left-6 top-3 flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-extrabold text-white shadow-sm ${meta.dotClass}`}
                         >
-                          {idx + 1}
+                          {item.category === 'flight' ? (
+                            <CategoryIcon category="flight" className="h-3 w-3" />
+                          ) : (
+                            idx + 1
+                          )}
                         </div>
 
                         <div
@@ -240,6 +244,12 @@ export const SchedulePage: React.FC = () => {
                                   <span className="truncate text-[11px] font-bold text-slate-400">
                                     {timeRange}
                                   </span>
+                                )}
+                                {item.is_locked && (
+                                  <Lock
+                                    className="h-3 w-3 shrink-0 text-slate-400"
+                                    aria-label="삭제 잠금 일정"
+                                  />
                                 )}
                                 {item.image_paths.length > 0 && (
                                   <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">

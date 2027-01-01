@@ -105,6 +105,7 @@ export function createInitialTestModeState(): TestModeState {
       end_time: '11:45',
       title: '출국 항공편 (샘플)',
       category: 'flight',
+      is_locked: true,
       address: 'Kaohsiung International Airport',
       google_place_id: null,
       google_maps_url:
@@ -205,6 +206,7 @@ export function createInitialTestModeState(): TestModeState {
       end_time: '19:55',
       title: '귀국 항공편 (샘플)',
       category: 'flight',
+      is_locked: true,
       address: 'Kaohsiung International Airport',
       google_place_id: null,
       google_maps_url:

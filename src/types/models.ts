@@ -52,6 +52,7 @@ export interface Schedule {
   memo: string;
   image_paths: string[];
   sort_order: number;
+  is_locked?: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;

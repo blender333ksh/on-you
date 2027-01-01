@@ -567,6 +567,7 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
             ...input,
             image_paths: [],
             sort_order: schedules.length,
+            is_locked: false,
             created_by: currentMember?.id || null,
             created_at: nowIso,
             updated_at: nowIso
@@ -613,6 +614,9 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const deleteSchedule = useCallback(
     async (schedule: Schedule) => {
       if (!trip) return;
+      if (schedule.is_locked) {
+        throw new Error('고정된 항공 일정은 삭제할 수 없습니다.');
+      }
 
       if (isTestModeRef.current) {
         const nowIso = new Date().toISOString();

@@ -44,6 +44,7 @@ create table if not exists public.schedules (
   memo text not null default '',
   image_paths text[] not null default '{}',
   sort_order integer not null default 0,
+  is_locked boolean not null default false,
   created_by uuid references public.members(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
