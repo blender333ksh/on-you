@@ -33,9 +33,10 @@ create table if not exists public.schedules (
   trip_id uuid not null references public.trips(id) on delete cascade,
   travel_date date not null,
   start_time text,
+  end_time text,
   title text not null,
   category text not null default 'etc'
-    check (category in ('restaurant', 'cafe', 'hotel', 'sightseeing', 'transport', 'etc')),
+    check (category in ('restaurant', 'cafe', 'hotel', 'sightseeing', 'transport', 'flight', 'etc')),
   address text not null default '',
   google_place_id text,
   google_maps_url text not null default '',
