@@ -172,7 +172,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setErrorMessage('지출 항목명을 입력해 주세요.');
       return;
     }
-    if (parsedAmount <= 0) {
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setErrorMessage('총 금액은 0보다 커야 합니다.');
       return;
     }

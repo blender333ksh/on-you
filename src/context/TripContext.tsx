@@ -320,8 +320,6 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signOut = useCallback(async () => {
     if (isTestModeRef.current) {
       clearTestModeState();
-      isTestModeRef.current = false;
-      setIsTestMode(false);
       try {
         const { data } = await supabase.auth.getSession();
         if (data.session) {
@@ -330,6 +328,8 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch {
         // 오프라인·미설정 환경에서도 테스트 모드 종료가 막히지 않도록 무시
       }
+      isTestModeRef.current = false;
+      setIsTestMode(false);
       setSession(null);
       clearTripState();
       return;
