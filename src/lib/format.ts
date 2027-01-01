@@ -2,49 +2,42 @@ import type { CurrencyCode, ScheduleCategory } from '../types/models';
 
 export const CATEGORY_META: Record<
   ScheduleCategory,
-  { label: string; badgeClass: string; dotClass: string; emoji: string }
+  { label: string; badgeClass: string; dotClass: string }
 > = {
   restaurant: {
     label: '식당',
     badgeClass: 'bg-orange-50 text-orange-600 border-orange-200',
-    dotClass: 'bg-orange-500',
-    emoji: '🍜'
+    dotClass: 'bg-orange-500'
   },
   cafe: {
     label: '카페',
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
-    dotClass: 'bg-amber-500',
-    emoji: '🧋'
+    dotClass: 'bg-amber-500'
+  },
+  sightseeing: {
+    label: '관광',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dotClass: 'bg-emerald-500'
   },
   hotel: {
     label: '숙소',
     badgeClass: 'bg-indigo-50 text-indigo-600 border-indigo-200',
-    dotClass: 'bg-indigo-500',
-    emoji: '🏨'
-  },
-  sightseeing: {
-    label: '관광지',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    dotClass: 'bg-emerald-500',
-    emoji: '📍'
+    dotClass: 'bg-indigo-500'
   },
   transport: {
     label: '이동',
     badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
-    dotClass: 'bg-slate-500',
-    emoji: '🚇'
+    dotClass: 'bg-slate-500'
   },
   flight: {
     label: '항공',
     badgeClass: 'bg-sky-50 text-sky-600 border-sky-200',
-    dotClass: 'bg-sky-500',
-    emoji: '✈'
+    dotClass: 'bg-sky-500'
   },
   etc: {
     label: '기타',
     badgeClass: 'bg-purple-50 text-purple-600 border-purple-200',
-    dotClass: 'bg-purple-500',
-    emoji: '✨'
+    dotClass: 'bg-purple-500'
   }
 };
 
@@ -97,6 +90,28 @@ export function formatShortDate(dateStr: string): string {
   const day = date.getDate();
   const weekday = WEEKDAYS_KO[date.getDay()];
   return `${month}/${day}(${weekday})`;
+}
+
+export function formatCompactDate(dateStr: string): string {
+  const date = new Date(`${dateStr}T00:00:00`);
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  return `${month}.${day}`;
+}
+
+export function formatTimeRange(startTime?: string | null, endTime?: string | null): string {
+  const start = startTime?.trim() || '';
+  const end = endTime?.trim() || '';
+  if (start && end) {
+    return `${start}~${end}`;
+  }
+  if (start) {
+    return start;
+  }
+  if (end) {
+    return `~${end}`;
+  }
+  return '';
 }
 
 export function formatDateTimeKo(isoStr: string): string {

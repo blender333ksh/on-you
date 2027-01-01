@@ -1,7 +1,7 @@
 import { buildEqualSplits } from './settlement';
 import type { AuditLog, DefaultRates, Expense, Member, Schedule, Trip } from '../types/models';
 
-const TEST_MODE_STORAGE_KEY = 'triple:test-mode-session-v1';
+const TEST_MODE_STORAGE_KEY = 'triple:test-mode-session-v2';
 
 export interface TestModeState {
   trip: Trip;
@@ -98,19 +98,41 @@ export function createInitialTestModeState(): TestModeState {
 
   const schedules: Schedule[] = sortSchedulesList([
     {
+      id: 'test-sch-flight-in',
+      trip_id: tripId,
+      travel_date: '2027-02-20',
+      start_time: '09:30',
+      end_time: '11:45',
+      title: '출국 항공편 (샘플)',
+      category: 'flight',
+      address: 'Kaohsiung International Airport',
+      google_place_id: null,
+      google_maps_url:
+        'https://www.google.com/maps/search/?api=1&query=Kaohsiung+International+Airport',
+      google_photo_name: null,
+      memo: '수하물 찾고 유심 수령 · 연착 시 시간 수정 가능',
+      image_paths: [],
+      sort_order: 0,
+      created_by: 'test-member-1',
+      created_at: nowIso,
+      updated_at: nowIso
+    },
+    {
       id: 'test-sch-1',
       trip_id: tripId,
       travel_date: '2027-02-20',
       start_time: '12:30',
+      end_time: '13:40',
       title: '항원우육면',
       category: 'restaurant',
       address: 'No. 55, Daren Rd, Yancheng District, Kaohsiung',
       google_place_id: null,
-      google_maps_url: 'https://www.google.com/maps/search/?api=1&query=%ED%95%AD%EC%9B%90%EC%9A%B0%EC%9C%A1%EB%A9%B4',
+      google_maps_url:
+        'https://www.google.com/maps/search/?api=1&query=%ED%95%AD%EC%9B%90%EC%9A%B0%EC%9C%A1%EB%A9%B4',
       google_photo_name: null,
       memo: '비빔우육면 + 국물우육면 반반 추천, 현금 결제',
       image_paths: [],
-      sort_order: 0,
+      sort_order: 1,
       created_by: 'test-member-1',
       created_at: nowIso,
       updated_at: nowIso
@@ -120,15 +142,17 @@ export function createInitialTestModeState(): TestModeState {
       trip_id: tripId,
       travel_date: '2027-02-20',
       start_time: '15:00',
+      end_time: '17:30',
       title: '보얼예술특구',
       category: 'sightseeing',
       address: 'No. 1, Dayong Rd, Yancheng District, Kaohsiung',
       google_place_id: null,
-      google_maps_url: 'https://www.google.com/maps/search/?api=1&query=%EB%B3%B4%EC%96%BC%EC%98%88%EC%88%A0%ED%8A%B9%EA%B5%AC',
+      google_maps_url:
+        'https://www.google.com/maps/search/?api=1&query=%EB%B3%B4%EC%96%BC%EC%98%88%EC%88%A0%ED%8A%B9%EA%B5%AC',
       google_photo_name: null,
       memo: '서니힐 펑리수 무료 시식 들르기',
       image_paths: [],
-      sort_order: 1,
+      sort_order: 2,
       created_by: 'test-member-2',
       created_at: nowIso,
       updated_at: nowIso
@@ -138,15 +162,17 @@ export function createInitialTestModeState(): TestModeState {
       trip_id: tripId,
       travel_date: '2027-02-20',
       start_time: '19:30',
+      end_time: null,
       title: '루이펑 야시장',
       category: 'restaurant',
       address: 'YuCheng Rd, Zuoying District, Kaohsiung',
       google_place_id: null,
-      google_maps_url: 'https://www.google.com/maps/search/?api=1&query=%EB%A3%A8%EC%9D%B4%ED%8E%91+%EC%95%BC%EC%8B%9C%EC%9E%A5',
+      google_maps_url:
+        'https://www.google.com/maps/search/?api=1&query=%EB%A3%A8%EC%9D%B4%ED%8E%91+%EC%95%BC%EC%8B%9C%EC%9E%A5',
       google_photo_name: null,
       memo: '지파이, 고구마볼, 망고빙수',
       image_paths: [],
-      sort_order: 2,
+      sort_order: 3,
       created_by: 'test-member-1',
       created_at: nowIso,
       updated_at: nowIso
@@ -156,16 +182,38 @@ export function createInitialTestModeState(): TestModeState {
       trip_id: tripId,
       travel_date: '2027-02-21',
       start_time: '10:30',
+      end_time: '11:00',
       title: '치진섬 페리 선착장',
       category: 'transport',
       address: 'No. 1, Binhai 1st Rd, Gushan District, Kaohsiung',
       google_place_id: null,
-      google_maps_url: 'https://www.google.com/maps/search/?api=1&query=%EA%B5%AC%EC%82%B0+%ED%8E%98%EB%A6%AC+%EC%84%A0%EC%B0%A9%EC%9E%A5',
+      google_maps_url:
+        'https://www.google.com/maps/search/?api=1&query=%EA%B5%AC%EC%82%B0+%ED%8E%98%EB%A6%AC+%EC%84%A0%EC%B0%A9%EC%9E%A5',
       google_photo_name: null,
       memo: '이지카드 태그 탑승, 전동 자전거 대여 예정',
       image_paths: [],
       sort_order: 0,
       created_by: 'test-member-3',
+      created_at: nowIso,
+      updated_at: nowIso
+    },
+    {
+      id: 'test-sch-flight-out',
+      trip_id: tripId,
+      travel_date: '2027-02-23',
+      start_time: '16:10',
+      end_time: '19:55',
+      title: '귀국 항공편 (샘플)',
+      category: 'flight',
+      address: 'Kaohsiung International Airport',
+      google_place_id: null,
+      google_maps_url:
+        'https://www.google.com/maps/search/?api=1&query=Kaohsiung+International+Airport',
+      google_photo_name: null,
+      memo: '출발 2시간 전 공항 도착 · 면세점 픽업',
+      image_paths: [],
+      sort_order: 9,
+      created_by: 'test-member-1',
       created_at: nowIso,
       updated_at: nowIso
     }

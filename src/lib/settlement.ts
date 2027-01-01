@@ -8,11 +8,67 @@ import type {
   SettlementTransfer
 } from '../types/models';
 
+export const MIN_EXCHANGE_RATE = 0.0001;
+export const MAX_EXCHANGE_RATE = 1_000_000;
+
+export function isValidExchangeRate(rate: number): boolean {
+  return (
+    typeof rate === 'number' &&
+    Number.isFinite(rate) &&
+    rate >= MIN_EXCHANGE_RATE &&
+    rate <= MAX_EXCHANGE_RATE
+  );
+}
+
+function assertSafeNonNegativeInteger(value: number, label: string): number {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`${label} 값이 안전한 정수 범위를 벗어났습니다.`);
+  }
+  return value;
+}
+
+function parseNonNegativeDecimalToBigInt(value: number): { numerator: bigint; scale: number } {
+  const str = value.toString().toLowerCase();
+  const [mantissa, expPart] = str.split('e');
+  const exp = expPart ? parseInt(expPart, 10) : 0;
+  const [intPart, fracPart = ''] = mantissa.split('.');
+  const digits = (intPart + fracPart).replace(/^0+(?=\d)/, '');
+  const rawScale = fracPart.length - exp;
+
+  if (rawScale >= 0) {
+    return { numerator: BigInt(digits || '0'), scale: rawScale };
+  }
+  return { numerator: BigInt((digits || '0') + '0'.repeat(-rawScale)), scale: 0 };
+}
+
 export function convertToKrwInteger(amountRaw: number, exchangeRate: number): number {
   if (!Number.isFinite(amountRaw) || !Number.isFinite(exchangeRate)) {
     return 0;
   }
-  return Math.round(Number((amountRaw * exchangeRate).toFixed(6)));
+  if (amountRaw <= 0 || exchangeRate <= 0) {
+    return 0;
+  }
+
+  const amountPart = parseNonNegativeDecimalToBigInt(amountRaw);
+  const ratePart = parseNonNegativeDecimalToBigInt(exchangeRate);
+  const product = amountPart.numerator * ratePart.numerator;
+  const totalScale = amountPart.scale + ratePart.scale;
+
+  let rounded: bigint;
+  if (totalScale === 0) {
+    rounded = product;
+  } else {
+    const denominator = 10n ** BigInt(totalScale);
+    const quotient = product / denominator;
+    const remainder = product % denominator;
+    rounded = remainder * 2n >= denominator ? quotient + 1n : quotient;
+  }
+
+  if (rounded > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError('환산된 금액이 안전한 정수 범위를 초과했습니다.');
+  }
+
+  return assertSafeNonNegativeInteger(Number(rounded), '환산 금액');
 }
 
 export function resolveRateForCurrency(
@@ -24,13 +80,14 @@ export function resolveRateForCurrency(
     return 1;
   }
   const candidate = rates?.[currency];
-  if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
+  if (typeof candidate === 'number' && isValidExchangeRate(candidate)) {
     return candidate;
   }
-  return Number.isFinite(fallbackRate) && fallbackRate > 0 ? fallbackRate : 1;
+  return isValidExchangeRate(fallbackRate) ? fallbackRate : 1;
 }
 
 function distributeInteger(total: number, ids: string[]): Record<string, number> {
+  assertSafeNonNegativeInteger(total, '분배 총액');
   const result: Record<string, number> = {};
   if (ids.length === 0) {
     return result;
@@ -52,7 +109,7 @@ function distributeRaw(total: number, ids: string[]): Record<string, number> {
     return result;
   }
 
-  const totalCents = Math.round(total * 100);
+  const totalCents = convertToKrwInteger(total, 100);
   const distributedCents = distributeInteger(totalCents, ids);
 
   for (const id of ids) {
@@ -66,6 +123,7 @@ function convertRawSharesToExactKrw(
   totalKrw: number,
   memberIds: string[]
 ): Record<string, number> {
+  assertSafeNonNegativeInteger(totalKrw, '분배 원화 총액');
   const result: Record<string, number> = {};
   const totalRaw = memberIds.reduce((sum, id) => sum + (rawByMember[id] || 0), 0);
 
@@ -111,7 +169,10 @@ export function buildEqualSplits(
   payerIds: string[],
   userIds: string[]
 ): { amountKrw: number; splits: ExpenseSplitsMap } {
-  const amountKrw = convertToKrwInteger(amountRaw, exchangeRate);
+  const amountKrw = assertSafeNonNegativeInteger(
+    convertToKrwInteger(amountRaw, exchangeRate),
+    '환산 총액'
+  );
   const paidRawMap = distributeRaw(amountRaw, payerIds);
   const owedRawMap = distributeRaw(amountRaw, userIds);
   const paidKrwMap = distributeInteger(amountKrw, payerIds);
@@ -142,7 +203,10 @@ export function buildCustomSplits(
   rawPaidMap: Record<string, number>,
   rawOwedMap: Record<string, number>
 ): { amountKrw: number; splits: ExpenseSplitsMap } {
-  const amountKrw = convertToKrwInteger(amountRaw, exchangeRate);
+  const amountKrw = assertSafeNonNegativeInteger(
+    convertToKrwInteger(amountRaw, exchangeRate),
+    '환산 총액'
+  );
   const paidKrwMap = convertRawSharesToExactKrw(rawPaidMap, amountKrw, memberIds);
   const owedKrwMap = convertRawSharesToExactKrw(rawOwedMap, amountKrw, memberIds);
 
@@ -279,11 +343,20 @@ export function calculateSettlement(
   let totalKrw = 0;
 
   for (const expense of effectiveExpenses) {
-    totalKrw += Number(expense.amount_krw || 0);
+    const expenseKrw = assertSafeNonNegativeInteger(Number(expense.amount_krw || 0), '지출 원화 금액');
+    totalKrw = assertSafeNonNegativeInteger(totalKrw + expenseKrw, '누적 지출 총액');
     const splits = expense.splits || {};
     for (const [memberId, entry] of Object.entries(splits)) {
-      paidTotals.set(memberId, (paidTotals.get(memberId) || 0) + Number(entry.paidKrw || 0));
-      owedTotals.set(memberId, (owedTotals.get(memberId) || 0) + Number(entry.owedKrw || 0));
+      const paidKrw = assertSafeNonNegativeInteger(Number(entry.paidKrw || 0), '결제 분담액');
+      const owedKrw = assertSafeNonNegativeInteger(Number(entry.owedKrw || 0), '이용 분담액');
+      paidTotals.set(
+        memberId,
+        assertSafeNonNegativeInteger((paidTotals.get(memberId) || 0) + paidKrw, '누적 결제액')
+      );
+      owedTotals.set(
+        memberId,
+        assertSafeNonNegativeInteger((owedTotals.get(memberId) || 0) + owedKrw, '누적 이용액')
+      );
     }
   }
 

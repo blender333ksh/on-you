@@ -39,10 +39,24 @@ export async function fetchLatestKrwRates(): Promise<LatestKrwRates> {
       data.result !== 'success' ||
       typeof twdPerKrw !== 'number' ||
       typeof usdPerKrw !== 'number' ||
+      !Number.isFinite(twdPerKrw) ||
+      !Number.isFinite(usdPerKrw) ||
       twdPerKrw <= 0 ||
       usdPerKrw <= 0
     ) {
       throw new Error('환율 데이터 형식이 올바르지 않습니다.');
+    }
+
+    const convertedTwd = roundToTwoDecimals(1 / twdPerKrw);
+    const convertedUsd = roundToTwoDecimals(1 / usdPerKrw);
+
+    if (
+      !Number.isFinite(convertedTwd) ||
+      !Number.isFinite(convertedUsd) ||
+      convertedTwd <= 0 ||
+      convertedUsd <= 0
+    ) {
+      throw new Error('환율 계산 결과가 올바르지 않습니다.');
     }
 
     const updatedDate = data.time_last_update_unix
@@ -57,8 +71,8 @@ export async function fetchLatestKrwRates(): Promise<LatestKrwRates> {
     }).format(updatedDate);
 
     return {
-      TWD: roundToTwoDecimals(1 / twdPerKrw),
-      USD: roundToTwoDecimals(1 / usdPerKrw),
+      TWD: convertedTwd,
+      USD: convertedUsd,
       updatedAtLabel
     };
   } catch (err) {

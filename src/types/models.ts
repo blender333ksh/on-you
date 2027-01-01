@@ -42,7 +42,7 @@ export interface Schedule {
   trip_id: string;
   travel_date: string;
   start_time: string | null;
-  end_time?: string | null;
+  end_time: string | null;
   title: string;
   category: ScheduleCategory;
   address: string;

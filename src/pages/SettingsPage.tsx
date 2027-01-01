@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { History, LogOut, RefreshCw, Save, Smartphone } from 'lucide-react';
 import { useTrip } from '../context/TripContext';
 import { fetchLatestKrwRates } from '../lib/exchangeRate';
+import { isValidExchangeRate, MAX_EXCHANGE_RATE, MIN_EXCHANGE_RATE } from '../lib/settlement';
 import { AuditLogModal } from '../components/AuditLogModal';
 
 export const SettingsPage: React.FC = () => {
@@ -66,8 +67,8 @@ export const SettingsPage: React.FC = () => {
     e.preventDefault();
     const nextTwd = Number(twdRate);
     const nextUsd = Number(usdRate);
-    if (!Number.isFinite(nextTwd) || !Number.isFinite(nextUsd) || nextTwd <= 0 || nextUsd <= 0) {
-      showToast('환율은 0보다 큰 숫자로 입력해 주세요.');
+    if (!isValidExchangeRate(nextTwd) || !isValidExchangeRate(nextUsd)) {
+      showToast(`환율은 ${MIN_EXCHANGE_RATE} 이상 ${MAX_EXCHANGE_RATE.toLocaleString()} 이하의 숫자로 입력해 주세요.`);
       return;
     }
 
@@ -178,7 +179,8 @@ export const SettingsPage: React.FC = () => {
               <input
                 type="number"
                 step="any"
-                min="0"
+                min={MIN_EXCHANGE_RATE}
+                max={MAX_EXCHANGE_RATE}
                 value={twdRate}
                 onChange={(e) => setTwdRate(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold outline-none focus:border-triple-500"
@@ -189,7 +191,8 @@ export const SettingsPage: React.FC = () => {
               <input
                 type="number"
                 step="any"
-                min="0"
+                min={MIN_EXCHANGE_RATE}
+                max={MAX_EXCHANGE_RATE}
                 value={usdRate}
                 onChange={(e) => setUsdRate(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold outline-none focus:border-triple-500"

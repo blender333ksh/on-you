@@ -1,5 +1,5 @@
 import type { AuditLog, CurrencyCode, ExpenseSplitsMap, Member, ScheduleCategory } from '../types/models';
-import { CATEGORY_META, formatCurrency, formatKrw } from './format';
+import { CATEGORY_META, formatCurrency, formatKrw, formatTimeRange } from './format';
 
 export function buildAuditSummaryLines(log: AuditLog, members: Member[]): string[] {
   const memberMap = new Map(members.map((m) => [m.id, m.name]));
@@ -54,15 +54,25 @@ export function buildAuditSummaryLines(log: AuditLog, members: Member[]): string
       lines.push(`장소명: "${String(before.title)}" → "${String(after.title)}"`);
     }
     if (before.category !== after.category) {
-      const oldLabel = CATEGORY_META[(before.category as ScheduleCategory) || 'etc']?.label || String(before.category);
-      const newLabel = CATEGORY_META[(after.category as ScheduleCategory) || 'etc']?.label || String(after.category);
+      const oldLabel =
+        CATEGORY_META[(before.category as ScheduleCategory) || 'etc']?.label || String(before.category);
+      const newLabel =
+        CATEGORY_META[(after.category as ScheduleCategory) || 'etc']?.label || String(after.category);
       lines.push(`카테고리: ${oldLabel} → ${newLabel}`);
     }
     if (before.travel_date !== after.travel_date) {
       lines.push(`날짜: ${String(before.travel_date)} → ${String(after.travel_date)}`);
     }
-    if ((before.start_time || '') !== (after.start_time || '')) {
-      lines.push(`시간: ${String(before.start_time || '미지정')} → ${String(after.start_time || '미지정')}`);
+    const oldTime = formatTimeRange(
+      typeof before.start_time === 'string' ? before.start_time : null,
+      typeof before.end_time === 'string' ? before.end_time : null
+    );
+    const newTime = formatTimeRange(
+      typeof after.start_time === 'string' ? after.start_time : null,
+      typeof after.end_time === 'string' ? after.end_time : null
+    );
+    if (oldTime !== newTime) {
+      lines.push(`시간: ${oldTime || '미지정'} → ${newTime || '미지정'}`);
     }
     if ((before.memo || '') !== (after.memo || '')) {
       lines.push('메모 내용이 수정되었습니다.');

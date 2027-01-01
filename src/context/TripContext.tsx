@@ -42,6 +42,7 @@ export interface SaveScheduleInput {
   category: ScheduleCategory;
   travel_date: string;
   start_time: string | null;
+  end_time: string | null;
   title: string;
   address: string;
   google_place_id: string | null;
@@ -186,12 +187,15 @@ export const TripProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (schedulesRes.error) throw schedulesRes.error;
       if (expensesRes.error) throw expensesRes.error;
 
+      if (isTestModeRef.current) return;
+
       setCurrentMember(myMember as Member);
       setTrip(tripRes.data as Trip);
       setMembers((membersRes.data || []) as Member[]);
       setSchedules((schedulesRes.data || []) as Schedule[]);
       setRawExpenses((expensesRes.data || []) as Expense[]);
     } catch (err) {
+      if (isTestModeRef.current) return;
       const message = err instanceof Error ? err.message : '여행 데이터를 불러오지 못했습니다.';
       setErrorMessage(message);
     } finally {

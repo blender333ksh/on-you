@@ -17,7 +17,14 @@ import {
   getSignedPhotoUrls
 } from '../lib/imageUpload';
 import { buildFallbackGoogleMapsUrl, getGooglePlacePhotoUrl } from '../lib/googlePlaces';
-import { CATEGORY_META, formatCurrency, formatKrw, formatShortDate } from '../lib/format';
+import {
+  CATEGORY_META,
+  formatCurrency,
+  formatKrw,
+  formatShortDate,
+  formatTimeRange
+} from '../lib/format';
+import { CategoryIcon } from './CategoryIcon';
 import type { Expense, Schedule } from '../types/models';
 
 interface ScheduleDetailModalProps {
@@ -64,7 +71,8 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
     return null;
   }
 
-  const categoryMeta = CATEGORY_META[schedule.category];
+  const categoryMeta = CATEGORY_META[schedule.category] || CATEGORY_META.etc;
+  const timeRange = formatTimeRange(schedule.start_time, schedule.end_time);
   const linkedExpenses = expenses.filter((exp) => exp.schedule_id === schedule.id);
   const linkedTotalKrw = linkedExpenses.reduce((sum, exp) => sum + exp.amount_krw, 0);
   const googlePhotoUrl = getGooglePlacePhotoUrl(schedule.google_photo_name);
@@ -138,23 +146,22 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/45 sm:items-center">
       <div className="flex max-h-[92dvh] w-full max-w-[480px] flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
-        {/* 상단 헤더 */}
         <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
           <div className="min-w-0 pr-2">
-            <div className="mb-1 flex items-center gap-1.5">
+            <div className="mb-1 flex flex-wrap items-center gap-1.5">
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${categoryMeta.badgeClass}`}
               >
-                <span>{categoryMeta.emoji}</span>
+                <CategoryIcon category={schedule.category} className="h-3 w-3" />
                 <span>{categoryMeta.label}</span>
               </span>
               <span className="text-xs font-medium text-slate-400">
                 {formatShortDate(schedule.travel_date)}
               </span>
-              {schedule.start_time && (
+              {timeRange && (
                 <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-slate-500">
                   <Clock className="h-3 w-3" />
-                  {schedule.start_time}
+                  {timeRange}
                 </span>
               )}
             </div>
@@ -175,9 +182,7 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
           </button>
         </div>
 
-        {/* 본문 */}
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4 pb-safe">
-          {/* 빠른 액션 바 */}
           <div className="grid grid-cols-3 gap-2">
             <a
               href={mapsUrl}
@@ -206,7 +211,6 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
             </button>
           </div>
 
-          {/* 메모 */}
           <div className="rounded-2xl bg-slate-50 p-4">
             <p className="mb-1 text-xs font-bold text-slate-400">여행 메모</p>
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
@@ -214,7 +218,6 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
             </p>
           </div>
 
-          {/* 사진 섹션 */}
           <div>
             <div className="mb-2.5 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
@@ -300,7 +303,6 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
             )}
           </div>
 
-          {/* 이 일정의 정산 / 지출 */}
           <div>
             <div className="mb-2.5 flex items-center justify-between">
               <div>
@@ -350,7 +352,6 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
             )}
           </div>
 
-          {/* 일정 삭제 버튼 */}
           <button
             type="button"
             disabled={deleting}
