@@ -4,11 +4,10 @@ import { useTrip } from '../context/TripContext';
 import {
   buildCustomSplits,
   buildEqualSplits,
-  convertToKrwInteger,
   resolveRateForCurrency
 } from '../lib/settlement';
 import { formatKrw } from '../lib/format';
-import type { CurrencyCode, Expense, SplitMode } from '../types/models';
+import type { CurrencyCode, Expense, ExpenseSplitsMap, SplitMode } from '../types/models';
 
 interface ExpenseFormModalProps {
   open: boolean;
@@ -107,14 +106,29 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     trip?.default_rates,
     currency === 'TWD' ? 44 : currency === 'USD' ? 1400 : 1
   );
-  const liveTotalKrw = convertToKrwInteger(parsedAmount, parsedRate);
   const memberIds = useMemo(() => members.map((m) => m.id), [members]);
 
   const equalPreview = useMemo(() => {
     const payerIds = memberIds.filter((id) => payerCheckedMap[id]);
     const userIds = memberIds.filter((id) => userCheckedMap[id]);
-    return buildEqualSplits(parsedAmount, parsedRate, memberIds, payerIds, userIds);
+    try {
+      const computed = buildEqualSplits(parsedAmount, parsedRate, memberIds, payerIds, userIds);
+      return {
+        amountKrw: computed.amountKrw,
+        splits: computed.splits,
+        overflowError: null as string | null
+      };
+    } catch (err) {
+      return {
+        amountKrw: null as number | null,
+        splits: {} as ExpenseSplitsMap,
+        overflowError:
+          err instanceof Error ? err.message : '환산된 금액이 허용 범위를 초과했습니다.'
+      };
+    }
   }, [parsedAmount, parsedRate, memberIds, payerCheckedMap, userCheckedMap]);
+
+  const liveTotalKrw = equalPreview.amountKrw;
 
   const customSums = useMemo(() => {
     let paidSum = 0;
@@ -166,50 +180,59 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       setErrorMessage('올바른 공통 환율이 설정되어 있는지 확인해 주세요.');
       return;
     }
+    if (equalPreview.overflowError) {
+      setErrorMessage(equalPreview.overflowError);
+      return;
+    }
 
     let finalAmountKrw: number;
-    let finalSplits: typeof equalPreview.splits;
+    let finalSplits: ExpenseSplitsMap;
 
-    if (splitMode === 'equal') {
-      const payerIds = memberIds.filter((id) => payerCheckedMap[id]);
-      const userIds = memberIds.filter((id) => userCheckedMap[id]);
+    try {
+      if (splitMode === 'equal') {
+        const payerIds = memberIds.filter((id) => payerCheckedMap[id]);
+        const userIds = memberIds.filter((id) => userCheckedMap[id]);
 
-      if (payerIds.length === 0) {
-        setErrorMessage('결제한 사람을 1명 이상 선택해 주세요.');
-        return;
-      }
-      if (userIds.length === 0) {
-        setErrorMessage('이용한 사람을 1명 이상 선택해 주세요.');
-        return;
-      }
+        if (payerIds.length === 0) {
+          setErrorMessage('결제한 사람을 1명 이상 선택해 주세요.');
+          return;
+        }
+        if (userIds.length === 0) {
+          setErrorMessage('이용한 사람을 1명 이상 선택해 주세요.');
+          return;
+        }
 
-      const computed = buildEqualSplits(parsedAmount, parsedRate, memberIds, payerIds, userIds);
-      finalAmountKrw = computed.amountKrw;
-      finalSplits = computed.splits;
-    } else {
-      if (Math.abs(customSums.paidSum - parsedAmount) > 0.01) {
-        setErrorMessage(
-          `결제 합계(${customSums.paidSum.toLocaleString()})가 총 금액(${parsedAmount.toLocaleString()})과 일치해야 합니다.`
-        );
-        return;
-      }
-      if (Math.abs(customSums.owedSum - parsedAmount) > 0.01) {
-        setErrorMessage(
-          `이용 합계(${customSums.owedSum.toLocaleString()})가 총 금액(${parsedAmount.toLocaleString()})과 일치해야 합니다.`
-        );
-        return;
-      }
+        const computed = buildEqualSplits(parsedAmount, parsedRate, memberIds, payerIds, userIds);
+        finalAmountKrw = computed.amountKrw;
+        finalSplits = computed.splits;
+      } else {
+        if (Math.abs(customSums.paidSum - parsedAmount) > 0.01) {
+          setErrorMessage(
+            `결제 합계(${customSums.paidSum.toLocaleString()})가 총 금액(${parsedAmount.toLocaleString()})과 일치해야 합니다.`
+          );
+          return;
+        }
+        if (Math.abs(customSums.owedSum - parsedAmount) > 0.01) {
+          setErrorMessage(
+            `이용 합계(${customSums.owedSum.toLocaleString()})가 총 금액(${parsedAmount.toLocaleString()})과 일치해야 합니다.`
+          );
+          return;
+        }
 
-      const rawPaid: Record<string, number> = {};
-      const rawOwed: Record<string, number> = {};
-      for (const id of memberIds) {
-        rawPaid[id] = Number(customPaidMap[id]) || 0;
-        rawOwed[id] = Number(customOwedMap[id]) || 0;
-      }
+        const rawPaid: Record<string, number> = {};
+        const rawOwed: Record<string, number> = {};
+        for (const id of memberIds) {
+          rawPaid[id] = Number(customPaidMap[id]) || 0;
+          rawOwed[id] = Number(customOwedMap[id]) || 0;
+        }
 
-      const computed = buildCustomSplits(parsedAmount, parsedRate, memberIds, rawPaid, rawOwed);
-      finalAmountKrw = computed.amountKrw;
-      finalSplits = computed.splits;
+        const computed = buildCustomSplits(parsedAmount, parsedRate, memberIds, rawPaid, rawOwed);
+        finalAmountKrw = computed.amountKrw;
+        finalSplits = computed.splits;
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '금액 계산에 실패했습니다.');
+      return;
     }
 
     submittingRef.current = true;
@@ -328,7 +351,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
             <div className="flex items-center justify-between rounded-xl bg-triple-50 px-3 py-2 text-xs">
               <span className="font-semibold text-triple-600">원화 환산 정산 금액</span>
-              <span className="text-sm font-extrabold text-triple-600">{formatKrw(liveTotalKrw)}</span>
+              <span className={`text-sm font-extrabold ${equalPreview.overflowError ? 'text-rose-500' : 'text-triple-600'}`}>{liveTotalKrw === null ? '계산 범위 초과' : formatKrw(liveTotalKrw)}</span>
             </div>
           </div>
 
@@ -471,7 +494,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
             />
           </div>
 
-          {errorMessage && <p className="text-xs font-semibold text-rose-500">{errorMessage}</p>}
+          {(errorMessage || equalPreview.overflowError) && <p className="text-xs font-semibold text-rose-500">{errorMessage || equalPreview.overflowError}</p>}
 
           <button
             type="submit"

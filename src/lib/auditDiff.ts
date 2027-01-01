@@ -16,7 +16,7 @@ export function buildAuditSummaryLines(log: AuditLog, members: Member[]): string
       const nextRate = Number(newRates[code]);
       if (Number.isFinite(prevRate) && Number.isFinite(nextRate) && prevRate !== nextRate) {
         rateLines.push(
-          `기본 환율 (1 ${code}): ${prevRate.toLocaleString()}원 → ${nextRate.toLocaleString()}원`
+          `기본 환율 (1 ${code}): ${prevRate.toLocaleString('ko-KR', { maximumFractionDigits: 6 })}원 → ${nextRate.toLocaleString('ko-KR', { maximumFractionDigits: 6 })}원`
         );
       }
     }

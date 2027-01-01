@@ -125,38 +125,55 @@ function convertRawSharesToExactKrw(
 ): Record<string, number> {
   assertSafeNonNegativeInteger(totalKrw, '분배 원화 총액');
   const result: Record<string, number> = {};
-  const totalRaw = memberIds.reduce((sum, id) => sum + (rawByMember[id] || 0), 0);
 
-  if (totalRaw <= 0 || totalKrw <= 0) {
+  if (memberIds.length === 0) {
+    return result;
+  }
+
+  const parsedShares = memberIds.map((id) => {
+    const raw = Number(rawByMember[id] || 0);
+    if (!Number.isFinite(raw) || raw <= 0) {
+      return { numerator: 0n, scale: 0 };
+    }
+    return parseNonNegativeDecimalToBigInt(raw);
+  });
+
+  const maxScale = parsedShares.reduce((max, item) => (item.scale > max ? item.scale : max), 0);
+  const weights = parsedShares.map(
+    (item) => item.numerator * 10n ** BigInt(maxScale - item.scale)
+  );
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0n);
+
+  if (totalWeight <= 0n || totalKrw <= 0) {
     for (const id of memberIds) {
       result[id] = 0;
     }
     return result;
   }
 
-  const exactList = memberIds.map((id) => {
-    const exact = ((rawByMember[id] || 0) / totalRaw) * totalKrw;
-    const floored = Math.floor(exact);
+  const totalKrwBig = BigInt(totalKrw);
+  const exactList = memberIds.map((id, index) => {
+    const numerator = weights[index] * totalKrwBig;
     return {
       id,
-      floored,
-      fraction: exact - floored
+      index,
+      floored: Number(numerator / totalWeight),
+      remainder: numerator % totalWeight
     };
   });
 
-  let allocated = exactList.reduce((sum, item) => sum + item.floored, 0);
-  const remainder = totalKrw - allocated;
+  const allocated = exactList.reduce((sum, item) => sum + item.floored, 0);
+  const leftover = totalKrw - allocated;
 
-  const sortedByFraction = [...exactList].sort((a, b) => b.fraction - a.fraction);
-  const bonusIds = new Set(sortedByFraction.slice(0, remainder).map((item) => item.id));
+  const sortedByRemainder = [...exactList].sort((a, b) => {
+    if (b.remainder > a.remainder) return 1;
+    if (b.remainder < a.remainder) return -1;
+    return a.index - b.index;
+  });
+  const bonusIds = new Set(sortedByRemainder.slice(0, leftover).map((item) => item.id));
 
   for (const item of exactList) {
     result[item.id] = item.floored + (bonusIds.has(item.id) ? 1 : 0);
-  }
-
-  allocated = Object.values(result).reduce((sum, val) => sum + val, 0);
-  if (allocated !== totalKrw && memberIds.length > 0) {
-    result[memberIds[0]] += totalKrw - allocated;
   }
 
   return result;

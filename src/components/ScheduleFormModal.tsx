@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Search, MapPin, Check, Plus } from 'lucide-react';
 import { useTrip } from '../context/TripContext';
+import { useSubmitLock } from '../hooks/useSubmitLock';
 import {
   buildFallbackGoogleMapsUrl,
   getGooglePlacePhotoUrl,
@@ -53,7 +54,7 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<PlaceSearchResult[]>([]);
 
-  const [saving, setSaving] = useState(false);
+  const { isSubmitting: saving, runLocked: runSaveLocked } = useSubmitLock();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -133,33 +134,33 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
       return;
     }
 
-    setSaving(true);
-    setSubmitError(null);
+    await runSaveLocked(async () => {
+      setSubmitError(null);
 
-    const finalMapsUrl = googleMapsUrl.trim() || buildFallbackGoogleMapsUrl(title.trim(), address.trim());
+      const finalMapsUrl =
+        googleMapsUrl.trim() || buildFallbackGoogleMapsUrl(title.trim(), address.trim());
 
-    try {
-      await saveSchedule(
-        {
-          category,
-          travel_date: travelDate,
-          start_time: startTime.trim() || null,
-          end_time: showEndTime ? endTime.trim() || null : null,
-          title: title.trim(),
-          address: address.trim(),
-          google_place_id: googlePlaceId,
-          google_maps_url: finalMapsUrl,
-          google_photo_name: googlePhotoName,
-          memo: memo.trim()
-        },
-        editingSchedule
-      );
-      onClose();
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : '저장에 실패했습니다.');
-    } finally {
-      setSaving(false);
-    }
+      try {
+        await saveSchedule(
+          {
+            category,
+            travel_date: travelDate,
+            start_time: startTime.trim() || null,
+            end_time: showEndTime ? endTime.trim() || null : null,
+            title: title.trim(),
+            address: address.trim(),
+            google_place_id: googlePlaceId,
+            google_maps_url: finalMapsUrl,
+            google_photo_name: googlePhotoName,
+            memo: memo.trim()
+          },
+          editingSchedule
+        );
+        onClose();
+      } catch (err) {
+        setSubmitError(err instanceof Error ? err.message : '저장에 실패했습니다.');
+      }
+    });
   };
 
   const previewPhotoUrl = getGooglePlacePhotoUrl(googlePhotoName);

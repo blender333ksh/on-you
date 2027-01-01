@@ -90,7 +90,7 @@ export const SchedulePage: React.FC = () => {
     <div className="pb-28">
       <header
         className={`sticky ${
-          isTestMode ? 'top-9' : 'top-0'
+          isTestMode ? 'top-10' : 'top-0'
         } z-20 border-b border-slate-100 bg-white/95 backdrop-blur`}
       >
         <div className="flex items-baseline justify-between gap-2 px-4 pt-2.5 pb-1.5">

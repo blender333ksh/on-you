@@ -11,6 +11,7 @@ import {
   Clock
 } from 'lucide-react';
 import { useTrip } from '../context/TripContext';
+import { useSubmitLock } from '../hooks/useSubmitLock';
 import {
   compressAndUploadPhoto,
   deletePhotoFromStorage,
@@ -47,7 +48,7 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
   const { trip, isTestMode, expenses, deleteSchedule, updateScheduleImages } = useTrip();
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const { isSubmitting: deleting, runLocked: runDeleteLocked } = useSubmitLock();
 
   useEffect(() => {
     if (!schedule || schedule.image_paths.length === 0 || isTestMode) {
@@ -125,6 +126,7 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
   };
 
   const handleDeleteSchedule = async () => {
+    if (deleting) return;
     if (
       !window.confirm(
         `"${schedule.title}" 일정을 삭제할까요? 연결된 지출 내역은 가계부에 그대로 유지됩니다.`
@@ -132,15 +134,14 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
     ) {
       return;
     }
-    setDeleting(true);
-    try {
-      await deleteSchedule(schedule);
-      onClose();
-    } catch (err) {
-      window.alert(err instanceof Error ? err.message : '일정 삭제에 실패했습니다.');
-    } finally {
-      setDeleting(false);
-    }
+    await runDeleteLocked(async () => {
+      try {
+        await deleteSchedule(schedule);
+        onClose();
+      } catch (err) {
+        window.alert(err instanceof Error ? err.message : '일정 삭제에 실패했습니다.');
+      }
+    });
   };
 
   return (

@@ -166,8 +166,11 @@ export const LoginPage: React.FC = () => {
         <div className="mt-4 border-t border-slate-100 pt-4">
           <button
             type="button"
-            onClick={enterTestMode}
-            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-amber-200 bg-amber-50 py-3 text-xs font-extrabold text-amber-700 hover:bg-amber-100"
+            disabled={submitting}
+            onClick={() => {
+              if (!submitting) enterTestMode();
+            }}
+            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-amber-200 bg-amber-50 py-3 text-xs font-extrabold text-amber-700 hover:bg-amber-100 disabled:opacity-50"
           >
             <FlaskConical className="h-4 w-4" />
             <span>테스트 모드로 체험하기 (엄준식)</span>

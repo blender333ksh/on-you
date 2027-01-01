@@ -55,7 +55,7 @@ const AppShell: React.FC = () => {
   return (
     <div className="mx-auto min-h-dvh max-w-[480px] bg-[#F7F8FA] shadow-sm">
       {isTestMode && (
-        <div className="sticky top-0 z-30 flex items-center justify-between gap-2 bg-amber-500 px-3.5 py-2 text-white shadow-sm">
+        <div className="sticky top-0 z-30 flex h-10 items-center justify-between gap-2 bg-amber-500 px-3.5 text-white shadow-sm">
           <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-bold">
             <FlaskConical className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
